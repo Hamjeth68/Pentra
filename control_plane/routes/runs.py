@@ -47,17 +47,24 @@ def create_run(body: RunCreate, db: Session = Depends(get_db), org: Org = Depend
         status=RunStatus.queued,
         scan_mode=body.scan_mode,
         instruction=body.instruction,
-        # stash request params the worker needs; a dedicated column/table is cleaner
+        params={
+            "targets": body.targets,
+            "model": body.model,
+            "max_budget_usd": body.max_budget_usd,
+            "max_turns": body.max_turns,
+        },
     )
     db.add(run)
     db.commit()
     db.refresh(run)
 
-    # Persist the launch params somewhere the worker reads. For the MVP we keep
-    # them on the run via metadata; here we just enqueue the id and let the
-    # worker re-read body-equivalent fields. (Extend the model with a params JSON
-    # column to carry targets/model/max_budget_usd.)
-    enqueue_scan(run.id)
+    try:
+        enqueue_scan(run.id)
+    except Exception as exc:
+        run.status = RunStatus.failed
+        run.error = f"Could not enqueue scan: {exc}"
+        db.commit()
+        raise HTTPException(503, "scan queue is unavailable") from exc
     return run
 
 

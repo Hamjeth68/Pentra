@@ -20,11 +20,12 @@ from control_plane.db import SessionLocal
 from control_plane.models import Finding, Run, RunStatus, Severity, UsageEvent
 from engine.adapter import ScanRequest, run_scan
 
-# Register the isolation backend and select it for every scan in this worker.
-from worker import backend as _backend  # noqa: E402
+# Local development uses Strix's Docker backend. A production deployment can
+# explicitly select tenant-isolated after implementing worker/backend.py.
+if os.environ.get("STRIX_RUNTIME_BACKEND", "docker") == "tenant-isolated":
+    from worker import backend as _backend
 
-_backend.register()
-os.environ.setdefault("STRIX_RUNTIME_BACKEND", "tenant-isolated")
+    _backend.register()
 
 
 def run_scan_job(run_id: str) -> None:
@@ -57,15 +58,15 @@ async def _run(run_id: str) -> None:
             # TODO: map engine phases -> RunStatus transitions for the UI.
             pass
 
-        # NOTE: extend the Run model with a params JSON column to carry the real
-        # targets/model/budget from the API request. Placeholder below.
+        params = run.params or {}
         req = ScanRequest(
             scan_id=run.id,
             targets=_targets_for(run),
             instruction=run.instruction,
             scan_mode=run.scan_mode,
-            model=os.environ.get("STRIX_LLM"),
-            max_budget_usd=5.0,   # pull from plan/request in prod
+            model=params.get("model") or os.environ.get("STRIX_LLM"),
+            max_turns=params.get("max_turns"),
+            max_budget_usd=params.get("max_budget_usd", 5.0),
         )
 
         summary = await run_scan(req, event_sink=on_event, status_sink=on_status)
@@ -99,16 +100,23 @@ def _inject_byok_creds(org_id: str) -> None:
 
 
 def _targets_for(run: Run) -> list[str]:
-    # TODO: read from a params column / linked Target. Placeholder for scaffold.
-    return []
+    targets = (run.params or {}).get("targets", [])
+    if not isinstance(targets, list) or not all(isinstance(item, str) for item in targets):
+        raise ValueError("run params contain invalid targets")
+    if not targets:
+        raise ValueError("run has no targets")
+    return targets
 
 
 def _persist_findings(db, run: Run, findings: list[dict]) -> None:
     for f in findings:
+        severity = str(f.get("severity", "info")).lower()
+        if severity not in {item.value for item in Severity}:
+            severity = Severity.info.value
         db.add(
             Finding(
                 run_id=run.id,
-                severity=Severity(f.get("severity", "info")),
+                severity=Severity(severity),
                 cwe=f.get("cwe"),
                 owasp=f.get("owasp"),
                 title=f.get("title", "finding"),

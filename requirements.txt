@@ -8,6 +8,10 @@ redis>=5.0
 rq>=1.16
 alembic>=1.13
 
-# The engine — pin the exact version; upgrade deliberately (architecture doc §10).
-# Installed only in the WORKER image, never in the control plane.
-strix-agent==1.3.0
+# The engine is vendored so this product can be developed and branded without
+# editing an installed wheel. Keep every Strix-specific import in engine/adapter.py.
+-e ./strix
+
+# Local development and regression tests.
+httpx>=0.28
+pytest>=8.3

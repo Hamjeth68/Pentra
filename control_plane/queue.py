@@ -22,7 +22,7 @@ def enqueue_scan(run_id: str) -> None:
     except ImportError as e:  # keep the module importable without redis/rq installed
         raise RuntimeError("pip install redis rq to use the default queue") from e
 
-    redis = Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
+    redis = Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:56379/0"))
     q = Queue(_QUEUE_NAME, connection=redis)
     # Import path the worker process must be able to resolve:
     q.enqueue("worker.tasks.run_scan_job", run_id, job_timeout="2h")

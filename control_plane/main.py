@@ -6,12 +6,16 @@ tenancy, runs, findings, usage, billing. Workers do the dangerous part.
 
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI
 
 from .db import init_db
 from .routes import runs
 
-app = FastAPI(title="Pentest SaaS Control Plane", version="0.1.0")
+PRODUCT_NAME = os.environ.get("PRODUCT_NAME", "Pentest Platform")
+
+app = FastAPI(title=f"{PRODUCT_NAME} API", version="0.1.0")
 app.include_router(runs.router)
 
 
@@ -23,4 +27,9 @@ def _startup() -> None:
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "product": PRODUCT_NAME}
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"name": PRODUCT_NAME, "docs": "/docs", "health": "/healthz"}

@@ -17,6 +17,7 @@ Signature verified against strix.core.runner.run_strix_scan on 2026-09-25:
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -53,12 +54,14 @@ def build_targets_info(targets: list[str]) -> list[dict[str, Any]]:
     how the engine classifies a target (local_code / api_spec / url / ...).
     Shape per element: {"type", "details", "original"} (verified in scan_setup).
     """
-    from strix.interface.scan_setup import infer_target_type  # lazy import
+    from strix.interface.utils import assign_workspace_subdirs, dedupe_local_targets, infer_target_type
 
     out: list[dict[str, Any]] = []
     for t in targets:
         target_type, target_dict = infer_target_type(t)
         out.append({"type": target_type, "details": target_dict, "original": t})
+    out = dedupe_local_targets(out)
+    assign_workspace_subdirs(out)
     return out
 
 
@@ -68,7 +71,11 @@ def build_scan_config(req: ScanRequest) -> dict[str, Any]:
     Mirrors strix/interface/cli.py's scan_config construction. Keep this in sync
     with that file when you bump the pinned Strix version.
     """
+    from strix.interface.utils import collect_local_sources
+
     targets_info = build_targets_info(req.targets)
+    if not req.local_sources:
+        req.local_sources = collect_local_sources(targets_info)
     return {
         "scan_id": req.scan_id,
         "targets": targets_info,
@@ -134,8 +141,32 @@ def collect_findings(scan_id: str) -> list[dict[str, Any]]:
         strix/report/sarif.py, writer.py, dedupe.py
     Wire this to load that run's SARIF and normalize into your findings rows.
     """
-    # TODO: read run_dir_for(scan_id) SARIF and map to your findings schema.
-    return []
+    from strix.core.paths import run_dir_for
+
+    path = run_dir_for(scan_id) / "vulnerabilities.json"
+    if not path.is_file():
+        return []
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        raise ValueError(f"{path} must contain a JSON array")
+    findings: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        cwe = item.get("cwe") or item.get("cwe_id")
+        if isinstance(cwe, list):
+            cwe = ",".join(str(value) for value in cwe)
+        findings.append(
+            {
+                "severity": str(item.get("severity", "info")).lower(),
+                "cwe": str(cwe) if cwe else None,
+                "owasp": item.get("owasp") or item.get("owasp_category"),
+                "title": str(item.get("title") or "Untitled finding"),
+                "poc_ref": item.get("poc") or item.get("poc_script_code"),
+                "dedupe_key": item.get("dedupe_key") or item.get("id"),
+            }
+        )
+    return findings
 
 
 def collect_usage(scan_id: str) -> dict[str, Any]:
@@ -144,8 +175,23 @@ def collect_usage(scan_id: str) -> dict[str, Any]:
     Source of truth: strix/report/usage.py + pricing.py. Return
     {tokens_in, tokens_out, cost_cents, model}.
     """
-    # TODO: load usage from the run's report state.
-    return {"tokens_in": 0, "tokens_out": 0, "cost_cents": 0, "model": None}
+    from strix.core.paths import run_dir_for
+
+    path = run_dir_for(scan_id) / "run.json"
+    if not path.is_file():
+        return {"tokens_in": 0, "tokens_out": 0, "cost_cents": 0, "model": None}
+    record = json.loads(path.read_text(encoding="utf-8"))
+    usage = record.get("llm_usage") if isinstance(record, dict) else {}
+    if not isinstance(usage, dict):
+        usage = {}
+    agents = usage.get("agents") if isinstance(usage.get("agents"), list) else []
+    models = [a.get("model") for a in agents if isinstance(a, dict) and a.get("model")]
+    return {
+        "tokens_in": int(usage.get("input_tokens") or 0),
+        "tokens_out": int(usage.get("output_tokens") or 0),
+        "cost_cents": round(float(usage.get("cost") or 0) * 100),
+        "model": models[0] if models else None,
+    }
 
 
 def _summarize(scan_id: str, result: Any) -> dict[str, Any]:
