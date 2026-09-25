@@ -1,0 +1,157 @@
+"""
+Engine adapter — the ONLY module in the SaaS that imports Strix.
+
+Everything about driving the Apache-licensed engine lives behind this seam so
+that upstream refactors break exactly one file. The control plane and workers
+call `run_scan(...)` and never import `strix.*` directly.
+
+Signature verified against strix.core.runner.run_strix_scan on 2026-09-25:
+    run_strix_scan(*, scan_config: dict, scan_id: str | None, image: str,
+                   local_sources=None, extra_files=None, coordinator=None,
+                   interactive=False, max_turns=..., max_budget_usd=None,
+                   model=None, cleanup_on_exit=True, event_sink=None,
+                   root_instructions_override=None, extra_system_prompt_context=None,
+                   status_sink=None, mcp_connection_requests=None,
+                   mcp_status_sink=None) -> RunResultBase | None
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+# Default sandbox image, from strix/config/settings.py (STRIX_IMAGE). Pin it.
+DEFAULT_IMAGE = os.environ.get("STRIX_IMAGE", "ghcr.io/usestrix/strix-sandbox:1.3.0")
+
+
+@dataclass
+class ScanRequest:
+    """A tenant's scan request, normalized before it touches the engine."""
+
+    scan_id: str
+    targets: list[str]                       # e.g. ["./repo", "https://app.example.com"]
+    instruction: str = ""
+    scan_mode: str = "deep"                  # see strix/skills/scan_modes/
+    model: str | None = None                 # BYOK model id, e.g. "openrouter/z-ai/glm-5.3"
+    max_turns: int | None = None
+    max_budget_usd: float | None = None      # hard cost cap — ALWAYS set this in prod
+    image: str = DEFAULT_IMAGE
+    local_sources: list[dict[str, Any]] = field(default_factory=list)
+
+
+# (event_type, payload) — matches strix StreamEventSink = Callable[[str, Any], None]
+EventSink = Callable[[str, Any], None]
+# phase string — matches strix StatusSink
+StatusSink = Callable[[str], None]
+
+
+def build_targets_info(targets: list[str]) -> list[dict[str, Any]]:
+    """Build the engine's targets_info list using Strix's own type inference.
+
+    Reuses strix.interface.scan_setup.infer_target_type so we never drift from
+    how the engine classifies a target (local_code / api_spec / url / ...).
+    Shape per element: {"type", "details", "original"} (verified in scan_setup).
+    """
+    from strix.interface.scan_setup import infer_target_type  # lazy import
+
+    out: list[dict[str, Any]] = []
+    for t in targets:
+        target_type, target_dict = infer_target_type(t)
+        out.append({"type": target_type, "details": target_dict, "original": t})
+    return out
+
+
+def build_scan_config(req: ScanRequest) -> dict[str, Any]:
+    """Assemble the scan_config dict the engine expects.
+
+    Mirrors strix/interface/cli.py's scan_config construction. Keep this in sync
+    with that file when you bump the pinned Strix version.
+    """
+    targets_info = build_targets_info(req.targets)
+    return {
+        "scan_id": req.scan_id,
+        "targets": targets_info,
+        "user_instructions": req.instruction,
+        "run_name": req.scan_id,
+        "diff_scope": {"active": False},
+        "scan_mode": req.scan_mode,
+        "non_interactive": True,
+        "local_sources": req.local_sources,
+        "workspace_files": [],
+        "scope_mode": "auto",
+        "diff_base": None,
+        "resume_instruction": "",
+    }
+
+
+async def run_scan(
+    req: ScanRequest,
+    *,
+    event_sink: EventSink | None = None,
+    status_sink: StatusSink | None = None,
+) -> dict[str, Any]:
+    """Drive one scan to completion inside whatever sandbox backend is registered.
+
+    Set STRIX_RUNTIME_BACKEND (and register your tenant-isolated backend at
+    import time — see worker/backend.py) BEFORE calling this. BYOK creds are
+    read by the engine from the process env (STRIX_LLM / LLM_API_KEY), so inject
+    them per-run in the worker, never in the control plane.
+
+    Returns a plain dict summary so nothing strix-typed escapes this module.
+    """
+    from strix.core.runner import run_strix_scan  # lazy import
+
+    scan_config = build_scan_config(req)
+
+    result = await run_strix_scan(
+        scan_config=scan_config,
+        scan_id=req.scan_id,
+        image=req.image,
+        local_sources=req.local_sources or None,
+        interactive=False,
+        model=req.model,
+        max_turns=req.max_turns if req.max_turns is not None else _default_max_turns(),
+        max_budget_usd=req.max_budget_usd,
+        cleanup_on_exit=True,
+        event_sink=event_sink,
+        status_sink=status_sink,
+    )
+    return _summarize(req.scan_id, result)
+
+
+def _default_max_turns() -> int:
+    from strix.core.runner import DEFAULT_MAX_TURNS  # lazy import
+
+    return DEFAULT_MAX_TURNS
+
+
+def collect_findings(scan_id: str) -> list[dict[str, Any]]:
+    """Read the engine's structured findings for a completed run.
+
+    The engine persists to run_dir (strix.core.paths.run_dir_for). Prefer the
+    SARIF writer output over scraping logs:
+        strix/report/sarif.py, writer.py, dedupe.py
+    Wire this to load that run's SARIF and normalize into your findings rows.
+    """
+    # TODO: read run_dir_for(scan_id) SARIF and map to your findings schema.
+    return []
+
+
+def collect_usage(scan_id: str) -> dict[str, Any]:
+    """Read token/cost accounting for a run (feeds billing).
+
+    Source of truth: strix/report/usage.py + pricing.py. Return
+    {tokens_in, tokens_out, cost_cents, model}.
+    """
+    # TODO: load usage from the run's report state.
+    return {"tokens_in": 0, "tokens_out": 0, "cost_cents": 0, "model": None}
+
+
+def _summarize(scan_id: str, result: Any) -> dict[str, Any]:
+    return {
+        "scan_id": scan_id,
+        "completed": result is not None,
+        "findings": collect_findings(scan_id),
+        "usage": collect_usage(scan_id),
+    }

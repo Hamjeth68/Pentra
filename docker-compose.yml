@@ -1,0 +1,32 @@
+# Local dev stack for the control plane. The worker needs Docker access to run
+# the engine's sandbox, so in real use run the worker on a host with Docker (or
+# your isolation backend), not inside this compose network.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: strix
+      POSTGRES_PASSWORD: strix
+      POSTGRES_DB: strix_saas
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  api:
+    build: { context: ., dockerfile: Dockerfile.api }
+    command: uvicorn control_plane.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql+psycopg://strix:strix@db:5432/strix_saas
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8000:8000"]
+    depends_on: [db, redis]
+
+  # Worker is intentionally NOT defined here — it needs Docker/host isolation to
+  # run the engine sandbox. Run it separately:
+  #   rq worker scans   (with the repo on PYTHONPATH and strix-agent installed)
+
+volumes:
+  pgdata:

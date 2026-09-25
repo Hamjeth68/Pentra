@@ -1,0 +1,13 @@
+# Control plane + worker deps (the SaaS you own)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+pydantic>=2.7
+redis>=5.0
+rq>=1.16
+alembic>=1.13
+
+# The engine — pin the exact version; upgrade deliberately (architecture doc §10).
+# Installed only in the WORKER image, never in the control plane.
+strix-agent==1.3.0
