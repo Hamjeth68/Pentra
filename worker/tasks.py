@@ -18,8 +18,9 @@ import os
 from datetime import datetime, timezone
 
 from control_plane.db import SessionLocal
-from control_plane.models import Finding, LlmConfig, Run, RunStatus, Secret, Severity, UsageEvent
+from control_plane.models import Finding, FindingStatus, LlmConfig, Run, RunStatus, Secret, Severity, UsageEvent
 from engine.adapter import ScanRequest, run_scan
+from engine.scan_ops import build_instruction_context, verify_instruction_context
 
 # Local development uses Pentra's Docker backend. A production deployment can
 # explicitly select tenant-isolated after implementing worker/backend.py.
@@ -87,10 +88,33 @@ async def _run(run_id: str) -> None:
             pass
 
         params = run.params or {}
+
+        # Build the instruction by composing engagement-type context + depth
+        # guidance + any operator-supplied instruction. For verification re-runs
+        # (verify_of_run_id is set) use the targeted re-test prompt instead.
+        if run.verify_of_run_id:
+            # Re-test only the findings that were marked fixed on the original run.
+            fixed_titles = [
+                f.title
+                for f in db.query(Finding).filter(
+                    Finding.run_id == run.verify_of_run_id,
+                    Finding.status == "fixed",
+                ).all()
+            ]
+            instruction = verify_instruction_context(fixed_titles)
+        else:
+            instruction = build_instruction_context(
+                engagement_type=run.engagement_type.value
+                if hasattr(run.engagement_type, "value")
+                else str(run.engagement_type),
+                scan_mode=run.scan_mode or "deep",
+                user_instruction=run.instruction or "",
+            )
+
         req = ScanRequest(
             scan_id=run.id,
             targets=_targets_for(run),
-            instruction=run.instruction,
+            instruction=instruction,
             scan_mode=run.scan_mode,
             model=params.get("model") or configured_model or os.environ.get("STRIX_LLM"),
             max_turns=params.get("max_turns"),
