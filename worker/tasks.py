@@ -13,11 +13,12 @@ untrusted agent. This process orchestrates; the agent runs inside the sandbox.
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 from datetime import datetime, timezone
 
 from control_plane.db import SessionLocal
-from control_plane.models import Finding, Run, RunStatus, Severity, UsageEvent
+from control_plane.models import Finding, LlmConfig, Run, RunStatus, Secret, Severity, UsageEvent
 from engine.adapter import ScanRequest, run_scan
 
 # Local development uses Pentra's Docker backend. A production deployment can
@@ -26,6 +27,33 @@ if os.environ.get("STRIX_RUNTIME_BACKEND", "docker") == "tenant-isolated":
     from worker import backend as _backend
 
     _backend.register()
+
+
+def _sync_provider_key_env() -> None:
+    """Mirror LLM_API_KEY into the provider-specific env var litellm expects.
+
+    litellm resolves auth by provider prefix:
+      openrouter/* -> OPENROUTER_API_KEY
+      anthropic/*  -> ANTHROPIC_API_KEY
+      openai/*     -> OPENAI_API_KEY
+    LLM_API_KEY is our internal name; we copy it so litellm picks it up
+    without needing a custom router config.
+    """
+    api_key = os.environ.get("LLM_API_KEY", "")
+    if not api_key:
+        return
+    model = os.environ.get("STRIX_LLM", "")
+    if model.startswith("openrouter/"):
+        os.environ.setdefault("OPENROUTER_API_KEY", api_key)
+    elif model.startswith("anthropic/"):
+        os.environ.setdefault("ANTHROPIC_API_KEY", api_key)
+    elif model.startswith("openai/"):
+        os.environ.setdefault("OPENAI_API_KEY", api_key)
+
+
+# Sync at import time so any run that skips BYOK (no LlmConfig row) still
+# has the correct provider key set from .env.
+_sync_provider_key_env()
 
 
 def run_scan_job(run_id: str) -> None:
@@ -48,7 +76,7 @@ async def _run(run_id: str) -> None:
 
         # BYOK: decrypt this org's LLM key and inject into the process env the
         # engine reads. NEVER log it. (Stub: read from env for local dev.)
-        _inject_byok_creds(run.org_id)
+        configured_model = _inject_byok_creds(db, run.org_id)
 
         def on_event(event_type: str, payload) -> None:
             # TODO: push to control plane for the live run view (WS/SSE).
@@ -64,7 +92,7 @@ async def _run(run_id: str) -> None:
             targets=_targets_for(run),
             instruction=run.instruction,
             scan_mode=run.scan_mode,
-            model=params.get("model") or os.environ.get("STRIX_LLM"),
+            model=params.get("model") or configured_model or os.environ.get("STRIX_LLM"),
             max_turns=params.get("max_turns"),
             max_budget_usd=params.get("max_budget_usd", 5.0),
         )
@@ -94,9 +122,35 @@ async def _run(run_id: str) -> None:
         db.close()
 
 
-def _inject_byok_creds(org_id: str) -> None:
-    # TODO: decrypt Secret(kind="llm_key") for org and set STRIX_LLM/LLM_API_KEY.
-    return None
+def _inject_byok_creds(db, org_id: str) -> str | None:
+    """Load the local-development BYOK configuration into this worker process.
+
+    The control plane currently stores base64-encoded keys for local development.
+    Production must replace this with authenticated KMS decryption and per-job
+    process isolation rather than mutating a long-lived worker environment.
+    """
+    config = db.query(LlmConfig).filter(LlmConfig.org_id == org_id).first()
+    if config is None:
+        return None
+    if config.key_secret_id:
+        secret = db.get(Secret, config.key_secret_id)
+        if secret is None:
+            raise ValueError("configured LLM key record is missing")
+        try:
+            api_key = base64.b64decode(secret.ciphertext.encode(), validate=True).decode()
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ValueError("configured LLM key cannot be decrypted") from exc
+        os.environ["LLM_API_KEY"] = api_key
+        # litellm routes OpenRouter calls via OPENROUTER_API_KEY; set it so the
+        # auth header is populated regardless of which env var the engine reads.
+        if config.model_id.startswith("openrouter/"):
+            os.environ["OPENROUTER_API_KEY"] = api_key
+        elif config.model_id.startswith("anthropic/"):
+            os.environ["ANTHROPIC_API_KEY"] = api_key
+        elif config.model_id.startswith("openai/"):
+            os.environ["OPENAI_API_KEY"] = api_key
+    os.environ["STRIX_LLM"] = config.model_id
+    return config.model_id
 
 
 def _targets_for(run: Run) -> list[str]:

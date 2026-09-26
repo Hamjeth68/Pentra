@@ -11,12 +11,13 @@ import os
 from fastapi import FastAPI
 
 from .db import init_db
-from .routes import runs
+from .routes import runs, llm
 
 PRODUCT_NAME = os.environ.get("PRODUCT_NAME", "Pentest Platform")
 
 app = FastAPI(title=f"{PRODUCT_NAME} API", version="0.1.0")
 app.include_router(runs.router)
+app.include_router(llm.router)
 
 
 @app.on_event("startup")

@@ -1,0 +1,67 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.runningDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+  margin: 0 6px;
+  animation: pulse 1.4s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.logFeed {
+  background: #0A0B0E;
+  border-radius: 8px;
+  padding: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.logLine {
+  display: flex;
+  gap: 10px;
+  line-height: 1.6;
+}
+
+.logTs { color: #555e6f; flex-shrink: 0; }
+
+.log-ok span:last-child { color: #3dc87a; }
+.log-warn span:last-child { color: #efcc29; }
+.log-crit span:last-child { color: #ef4141; }
+.log-info span:last-child { color: #70a1f3; }
+
+.budgetBar { margin-top: 12px; }
+.budgetLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tm);
+  margin-bottom: 5px;
+}
+.budgetTrack {
+  height: 5px;
+  background: var(--bg-card);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.budgetFill {
+  height: 100%;
+  background: var(--brand);
+  border-radius: 3px;
+  transition: width .3s;
+}

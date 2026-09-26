@@ -7,3 +7,15 @@ __pycache__/
 .ruff_cache/
 *.pyc
 strix_runs/
+
+# AI Gateway example — never commit secrets
+ai-gateway-example/.env.local
+ai-gateway-example/node_modules/
+
+# Next.js
+apps/web/.next/
+apps/web/node_modules/
+
+# SQLite
+*.db
+*.db-journal

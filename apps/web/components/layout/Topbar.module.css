@@ -1,0 +1,42 @@
+.topbar {
+  height: 52px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  background: var(--bg-panel);
+  flex-shrink: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc1 { font-size: 13px; color: var(--tm); }
+.bcSep { color: var(--border); font-size: 13px; }
+.bc2 { font-size: 13px; font-weight: 600; color: var(--t1); }
+
+.actions { display: flex; align-items: center; gap: 10px; }
+
+.themeBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: background .12s;
+}
+.themeBtn:hover { background: var(--bg-hover); }
+
+.newScan { display: none; }
+
+@media (max-width: 768px) {
+  .newScan { display: flex; }
+}

@@ -24,6 +24,7 @@ trap cleanup EXIT INT TERM
 
 .venv/bin/uvicorn control_plane.main:app --reload --port 8000 &
 api_pid=$!
+export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
 .venv/bin/rq worker scans --url "${REDIS_URL:-redis://localhost:56379/0}" &
 worker_pid=$!
 
