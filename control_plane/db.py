@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from .models import Base
 
 DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql+psycopg://strix:strix@localhost:55432/strix_saas"
+    "DATABASE_URL", "postgresql+psycopg://pentra:pentra@localhost:55432/strix_saas"
 )
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, future=True)

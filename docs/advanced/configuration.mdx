@@ -1,9 +1,9 @@
 ---
 title: "Configuration"
-description: "Environment variables for Strix"
+description: "Environment variables for Pentra"
 ---
 
-Configure Strix using environment variables or a config file.
+Configure Pentra using environment variables or a config file.
 
 ## LLM Configuration
 
@@ -91,7 +91,7 @@ affecting the agents that do the actual testing.
 </ParamField>
 
 <ParamField path="STRIX_WEB_SEARCH_PROVIDER" default="auto" type="string">
-  Web search provider: `auto`, `perplexity`, or `exa`. With `auto`, Strix uses Exa when `EXA_API_KEY` is set, and Perplexity otherwise. Set an explicit provider to pin one when you configure both keys.
+  Web search provider: `auto`, `perplexity`, or `exa`. With `auto`, Pentra uses Exa when `EXA_API_KEY` is set, and Perplexity otherwise. Set an explicit provider to pin one when you configure both keys.
 </ParamField>
 
 <ParamField path="STRIX_EXA_SEARCH_TYPE" default="auto" type="string">
@@ -111,7 +111,7 @@ affecting the agents that do the actual testing.
 </ParamField>
 
 <ParamField path="TRACELOOP_BASE_URL" type="string">
-  OTLP/Traceloop base URL for remote OpenTelemetry export. If unset, Strix keeps traces local only.
+  OTLP/Traceloop base URL for remote OpenTelemetry export. If unset, Pentra keeps traces local only.
 </ParamField>
 
 <ParamField path="TRACELOOP_API_KEY" type="string">
@@ -122,13 +122,13 @@ affecting the agents that do the actual testing.
   Optional custom OTEL headers (JSON object or `key=value,key2=value2`). Useful for Langfuse or custom/self-hosted OTLP gateways.
 </ParamField>
 
-When remote OTEL vars are not set, Strix still writes complete run telemetry locally to:
+When remote OTEL vars are not set, Pentra still writes complete run telemetry locally to:
 
 ```bash
 strix_runs/<run_name>/events.jsonl
 ```
 
-When remote vars are set, Strix dual-writes telemetry to both local JSONL and the remote OTEL endpoint.
+When remote vars are set, Pentra dual-writes telemetry to both local JSONL and the remote OTEL endpoint.
 
 ## Docker Configuration
 
@@ -156,10 +156,10 @@ When remote vars are set, Strix dual-writes telemetry to both local JSONL and th
 
 ## Config File
 
-Strix stores configuration in `~/.strix/cli-config.json`. You can also specify a custom config file:
+Pentra stores configuration in `~/.pentra/cli-config.json`. You can also specify a custom config file:
 
 ```bash
-strix --target ./app --config /path/to/config.json
+pentra --target ./app --config /path/to/config.json
 ```
 
 **Config file format:**

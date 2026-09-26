@@ -2,7 +2,7 @@
 
 This is your product's system of record. The engine writes to local run dirs;
 the control plane owns tenancy, runs, findings, usage, and secrets. Nothing here
-depends on strix.
+depends on pentra.
 
 Enums mirror the architecture doc (§5). Severity/CWE/OWASP come straight from the
 engine's SARIF output so the findings table matches native structure.

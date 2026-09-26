@@ -30,7 +30,7 @@ async def _tenant_isolated_backend(*args: Any, **kwargs: Any) -> Any:
 
     Match the SandboxBackend contract in strix/runtime/backends.py (study
     _docker_backend and session_manager.create_or_reuse for the exact shape,
-    which is pinned to your Strix version).
+    which is pinned to your Pentra version).
 
     Required controls for every sandbox (architecture doc §3, §7):
       - isolation: Firecracker microVM / gVisor / K8s Job — NOT the shared daemon

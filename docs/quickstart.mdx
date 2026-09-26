@@ -1,6 +1,6 @@
 ---
 title: "Quick Start"
-description: "Install Strix and run your first security scan"
+description: "Install Pentra and run your first security scan"
 ---
 
 ## Prerequisites
@@ -13,7 +13,7 @@ description: "Install Strix and run your first security scan"
 <Tabs>
   <Tab title="curl">
     ```bash
-    curl -sSL https://strix.ai/install | bash
+    curl -sSL https://pentra.ai/install | bash
     ```
   </Tab>
   <Tab title="pipx">
@@ -39,7 +39,7 @@ For best results, use `openrouter/z-ai/glm-5.3` (the default pick), `openai/gpt-
 ## Run Your First Scan
 
 ```bash
-strix --target ./your-app
+pentra --target ./your-app
 ```
 
 <Note>
@@ -48,23 +48,23 @@ First run pulls the Docker sandbox image automatically. Results are saved to `st
 
 ## Target Types
 
-Strix accepts multiple target types:
+Pentra accepts multiple target types:
 
 ```bash
 # Local codebase
-strix --target ./app-directory
+pentra --target ./app-directory
 
 # GitHub repository
-strix --target https://github.com/org/repo
+pentra --target https://github.com/org/repo
 
 # Live web application
-strix --target https://your-app.com
+pentra --target https://your-app.com
 
 # Multiple targets (white-box testing)
-strix -t https://github.com/org/repo -t https://your-app.com
+pentra -t https://github.com/org/repo -t https://your-app.com
 
 # Targets from a file, one target per non-empty, non-comment line
-strix --target-list ./targets.txt
+pentra --target-list ./targets.txt
 ```
 
 ## Next Steps

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Phase 0 spike — prove we can drive the Strix engine as a library end to end.
+Phase 0 spike — prove we can drive the Pentra engine as a library end to end.
 
 This is the de-risking step from the architecture doc: no control plane, no DB,
 no isolation hardening. Just: import the engine, run one scan against a target
@@ -9,7 +9,7 @@ plumbing.
 
 Prerequisites:
     - Docker running (the engine pulls ghcr.io/usestrix/strix-sandbox on first run)
-    - strix-agent installed in this venv:  pip install strix-agent   (pin the version)
+    - strix-agent installed in this venv:  pip install strix-agent==1.6.2
     - An LLM key:  export STRIX_LLM=openrouter/z-ai/glm-5.3
                    export LLM_API_KEY=sk-...
 

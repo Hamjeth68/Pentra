@@ -1,6 +1,6 @@
 """FastAPI control plane — the SaaS API.
 
-This process NEVER runs untrusted agent code and never imports strix. It owns
+This process NEVER runs untrusted agent code and never imports pentra. It owns
 tenancy, runs, findings, usage, billing. Workers do the dangerous part.
 """
 

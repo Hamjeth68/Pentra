@@ -8,9 +8,9 @@ redis>=5.0
 rq>=1.16
 alembic>=1.13
 
-# The engine is vendored so this product can be developed and branded without
-# editing an installed wheel. Keep every Strix-specific import in engine/adapter.py.
--e ./strix
+# The Pentra engine — installed from PyPI. All Pentra-specific imports are
+# isolated behind engine/adapter.py; nothing else imports pentra.* directly.
+strix-agent==1.6.2
 
 # Local development and regression tests.
 httpx>=0.28

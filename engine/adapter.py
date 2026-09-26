@@ -1,9 +1,9 @@
 """
-Engine adapter — the ONLY module in the SaaS that imports Strix.
+Engine adapter — the ONLY module in the SaaS that imports Pentra.
 
 Everything about driving the Apache-licensed engine lives behind this seam so
 that upstream refactors break exactly one file. The control plane and workers
-call `run_scan(...)` and never import `strix.*` directly.
+call `run_scan(...)` and never import `pentra.*` directly.
 
 Signature verified against strix.core.runner.run_strix_scan on 2026-09-25:
     run_strix_scan(*, scan_config: dict, scan_id: str | None, image: str,
@@ -41,14 +41,14 @@ class ScanRequest:
     local_sources: list[dict[str, Any]] = field(default_factory=list)
 
 
-# (event_type, payload) — matches strix StreamEventSink = Callable[[str, Any], None]
+# (event_type, payload) — matches pentra StreamEventSink = Callable[[str, Any], None]
 EventSink = Callable[[str, Any], None]
-# phase string — matches strix StatusSink
+# phase string — matches pentra StatusSink
 StatusSink = Callable[[str], None]
 
 
 def build_targets_info(targets: list[str]) -> list[dict[str, Any]]:
-    """Build the engine's targets_info list using Strix's own type inference.
+    """Build the engine's targets_info list using Pentra's own type inference.
 
     Reuses strix.interface.scan_setup.infer_target_type so we never drift from
     how the engine classifies a target (local_code / api_spec / url / ...).
@@ -69,7 +69,7 @@ def build_scan_config(req: ScanRequest) -> dict[str, Any]:
     """Assemble the scan_config dict the engine expects.
 
     Mirrors strix/interface/cli.py's scan_config construction. Keep this in sync
-    with that file when you bump the pinned Strix version.
+    with that file when you bump the pinned Pentra version.
     """
     from strix.interface.utils import collect_local_sources
 
@@ -105,7 +105,7 @@ async def run_scan(
     read by the engine from the process env (STRIX_LLM / LLM_API_KEY), so inject
     them per-run in the worker, never in the control plane.
 
-    Returns a plain dict summary so nothing strix-typed escapes this module.
+    Returns a plain dict summary so nothing pentra-typed escapes this module.
     """
     from strix.core.runner import run_strix_scan  # lazy import
 

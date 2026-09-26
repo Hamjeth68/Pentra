@@ -5,9 +5,9 @@ services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: strix
-      POSTGRES_PASSWORD: strix
-      POSTGRES_DB: strix_saas
+      POSTGRES_USER: pentra
+      POSTGRES_PASSWORD: pentra
+      POSTGRES_DB: pentra_saas
     ports: ["55432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
 
@@ -15,9 +15,38 @@ services:
     image: redis:7
     ports: ["56379:6379"]
 
+  # Intentionally vulnerable web app used as a local demo scan target.
+  # Access: http://localhost:8080  (admin / password — change in prod)
+  # Pentra spike: python scripts/spike.py http://localhost:8080
+  # Do NOT point Pentra at any target you don't own or have written auth to test.
+  dvwa:
+    image: ghcr.io/digininja/dvwa:latest
+    environment:
+      DB_SERVER: dvwa-db
+      DB_PORT: "3306"
+      DB_DATABASE: dvwa
+      DB_USERNAME: dvwa
+      DB_PASSWORD: p@ssw0rd
+      RECAPTCHA_PRIV_KEY: ""
+      RECAPTCHA_PUB_KEY: ""
+    ports: ["8080:80"]
+    depends_on: [dvwa-db]
+    restart: unless-stopped
+
+  dvwa-db:
+    image: mariadb:11
+    environment:
+      MYSQL_ROOT_PASSWORD: dvwa
+      MYSQL_DATABASE: dvwa
+      MYSQL_USER: dvwa
+      MYSQL_PASSWORD: p@ssw0rd
+    volumes: ["dvwadata:/var/lib/mysql"]
+    restart: unless-stopped
+
   # API and worker intentionally run on the host via `make dev`. The worker
-  # launches Strix sandbox containers and needs host paths to remain host paths.
+  # launches Pentra sandbox containers and needs host paths to remain host paths.
   # Putting it in Compose and mounting docker.sock breaks local-code mounts.
 
 volumes:
   pgdata:
+  dvwadata:

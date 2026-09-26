@@ -45,7 +45,7 @@ class CustomBuildHook(BuildHookInterface):  # type: ignore[type-arg]
                 str(output),
                 "./cmd/strix-tui",
             ],
-            cwd=root / "strix" / "interface" / "tui",
+            cwd=root / "pentra" / "interface" / "tui",
             env=env,
             check=True,
         )

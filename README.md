@@ -1,7 +1,7 @@
-# Pentest SaaS starter (Strix engine)
+# Pentest SaaS starter (Pentra engine)
 
 A locally runnable control plane + worker that drives the vendored Apache-2.0
-Strix engine through one adapter. It is a product foundation, not yet a secure
+Pentra engine through one adapter. It is a product foundation, not yet a secure
 multi-tenant SaaS.
 
 ## Local setup
@@ -17,7 +17,7 @@ make dev
 
 Open `http://localhost:8000/docs`. `make dev` runs Postgres and Redis in
 Compose, then runs the API and RQ worker on the host. Host execution is
-intentional: it lets Strix safely mount an authorized local repository into its
+intentional: it lets Pentra safely mount an authorized local repository into its
 sandbox container without Docker-in-Docker path mismatches.
 
 Create a quick, budget-capped scan:
@@ -35,16 +35,16 @@ for local regressions and `make stop` to stop Postgres and Redis.
 
 Set `PRODUCT_NAME` in `.env` for the API/OpenAPI identity. Keep product code in
 `control_plane/`, `worker/`, and your future frontend; keep upstream-specific
-code behind `engine/adapter.py`. Before distribution, replace Strix names and
+code behind `engine/adapter.py`. Before distribution, replace Pentra names and
 artwork in user-facing surfaces, while retaining the Apache-2.0 license and
 required notices and documenting significant engine changes.
 
 ## Layout
 
 ```
-engine/adapter.py         # THE ONLY module that imports strix. run_scan() seam.
+engine/adapter.py         # THE ONLY module that imports pentra. run_scan() seam.
 scripts/spike.py          # Phase 0: drive one real scan end-to-end (de-risk).
-control_plane/            # FastAPI API — owns tenancy/runs/findings/usage. No strix.
+control_plane/            # FastAPI API — owns tenancy/runs/findings/usage. No pentra.
   models.py               #   SQLAlchemy data model (orgs..secrets)
   db.py schemas.py queue.py
   main.py routes/runs.py
@@ -57,9 +57,9 @@ requirements.txt .env.example docker-compose.yml
 ## The one seam that matters
 
 `engine/adapter.py` wraps `strix.core.runner.run_strix_scan` using the vendored
-Strix 1.6.2 source and its default sandbox image.
-Nothing else imports strix, so upstream refactors break exactly one file. Keep it
-thin and pin the Strix version.
+Pentra 1.6.2 source and its default sandbox image.
+Nothing else imports pentra, so upstream refactors break exactly one file. Keep it
+thin and pin the Pentra version.
 
 ## Run the engine-only spike
 
@@ -101,7 +101,7 @@ curl localhost:8000/v1/runs
 
 ## Licensing (keep this)
 
-Apache-2.0. Keep Strix's `LICENSE`/`NOTICE` in the worker image that ships the
-engine; don't use the "Strix" name/logo; note significant changes if you modify
+Apache-2.0. Keep Pentra's `LICENSE`/`NOTICE` in the worker image that ships the
+engine; don't use the "Pentra" name/logo; note significant changes if you modify
 engine source. Do not wire into `strix/interface/cloud/*` (their commercial
 backend) — this control plane replaces it.

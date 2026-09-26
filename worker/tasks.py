@@ -20,7 +20,7 @@ from control_plane.db import SessionLocal
 from control_plane.models import Finding, Run, RunStatus, Severity, UsageEvent
 from engine.adapter import ScanRequest, run_scan
 
-# Local development uses Strix's Docker backend. A production deployment can
+# Local development uses Pentra's Docker backend. A production deployment can
 # explicitly select tenant-isolated after implementing worker/backend.py.
 if os.environ.get("STRIX_RUNTIME_BACKEND", "docker") == "tenant-isolated":
     from worker import backend as _backend

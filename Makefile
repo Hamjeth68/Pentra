@@ -1,4 +1,4 @@
-.PHONY: setup infra dev test stop
+.PHONY: setup infra infra-demo dev test spike stop
 
 setup:
 	@test -x .venv/bin/python || UV_CACHE_DIR=.uv-cache uv venv --python 3.12
@@ -8,11 +8,19 @@ setup:
 infra:
 	docker compose up -d db redis
 
+infra-demo:
+	docker compose up -d db redis dvwa dvwa-db
+
 dev: infra
 	./scripts/dev.sh
 
 test:
 	.venv/bin/pytest -q
+
+spike:
+	. .venv/bin/activate && \
+	  set -a && . .env && set +a && \
+	  python scripts/spike.py http://localhost:8080
 
 stop:
 	docker compose down
