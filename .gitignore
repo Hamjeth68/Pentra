@@ -15,6 +15,7 @@ ai-gateway-example/node_modules/
 # Next.js
 apps/web/.next/
 apps/web/node_modules/
+*.tsbuildinfo
 
 # SQLite
 *.db

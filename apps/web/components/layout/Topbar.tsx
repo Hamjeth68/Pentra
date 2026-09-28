@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { UserButton } from '@clerk/nextjs';
 import styles from './Topbar.module.css';
 
 const LABELS: Record<string, string> = {
@@ -46,6 +47,7 @@ export default function Topbar({ onNewScan }: Props) {
         <button className={`btn-sm btn-brand ${styles.newScan}`} onClick={onNewScan}>
           + New Scan
         </button>
+        <UserButton />
       </div>
     </header>
   );

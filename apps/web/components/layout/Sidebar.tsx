@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
 import styles from './Sidebar.module.css';
 
 const NAV = [
@@ -19,6 +20,9 @@ interface Props {
 
 export default function Sidebar({ onNewScan }: Props) {
   const pathname = usePathname();
+  const { user } = useUser();
+  const name = user?.fullName ?? user?.primaryEmailAddress?.emailAddress ?? 'Pentra user';
+  const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   return (
     <aside className={styles.sidebar}>
@@ -47,18 +51,18 @@ export default function Sidebar({ onNewScan }: Props) {
       </button>
 
       <div className={styles.orgBlock}>
-        <div className={styles.orgAvatar}>AC</div>
+        <div className={styles.orgAvatar}>P</div>
         <div className={styles.orgInfo}>
-          <div className={styles.orgName}>Acme Corp</div>
-          <div className={styles.orgPlan}>Enterprise</div>
+          <div className={styles.orgName}>Pentra Workspace</div>
+          <div className={styles.orgPlan}>Private beta</div>
         </div>
       </div>
 
       <div className={styles.userBlock}>
-        <div className={styles.userAvatar}>HM</div>
+        <div className={styles.userAvatar}>{initials || 'P'}</div>
         <div className={styles.userInfo}>
-          <div className={styles.userName}>Hamjeth Misree</div>
-          <div className={styles.userRole}>Admin</div>
+          <div className={styles.userName}>{name}</div>
+          <div className={styles.userRole}>Authenticated</div>
         </div>
       </div>
     </aside>

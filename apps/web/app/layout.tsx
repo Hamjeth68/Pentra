@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -8,11 +9,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
+    <ClerkProvider>
+      <html lang="en" suppressHydrationWarning>
+        <head>
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `
               try {
                 var t = localStorage.getItem('pentra-theme');
                 if (t === 'light' || t === 'dark') {
@@ -24,10 +26,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 document.documentElement.setAttribute('data-theme', 'dark');
               }
             `,
-          }}
-        />
-      </head>
-      <body>{children}</body>
-    </html>
+            }}
+          />
+        </head>
+        <body>{children}</body>
+      </html>
+    </ClerkProvider>
   );
 }
