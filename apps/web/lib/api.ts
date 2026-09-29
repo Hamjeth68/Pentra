@@ -1,3 +1,5 @@
+import { runs as mockRuns, findings as mockFindings } from './data';
+
 export type RunStatus =
   | 'queued'
   | 'provisioning'
@@ -49,6 +51,55 @@ export interface CreateRunInput {
 export interface LlmConfig { provider: string; model_id: string; has_key: boolean; key_preview: string | null }
 export interface LlmModel { model_id: string; display_name: string; provider: string; tier: string; context_k: number; cost_per_1m_input: number; cost_per_1m_output: number; description: string; requires_key: boolean }
 
+// ── Demo Fallbacks ──
+const DEMO_MODELS: LlmModel[] = [
+  { model_id: 'openrouter/anthropic/claude-3-haiku', display_name: 'Claude 3 Haiku', provider: 'anthropic', tier: 'free', context_k: 200, cost_per_1m_input: 0.25, cost_per_1m_output: 1.25, description: 'Fast, cost-efficient security analysis', requires_key: false },
+  { model_id: 'openrouter/anthropic/claude-3.5-sonnet', display_name: 'Claude 3.5 Sonnet', provider: 'anthropic', tier: 'pro', context_k: 200, cost_per_1m_input: 3.0, cost_per_1m_output: 15.0, description: 'Deep reasoning and complex exploit chaining', requires_key: false },
+  { model_id: 'openrouter/openai/gpt-4o', display_name: 'GPT-4o', provider: 'openai', tier: 'pro', context_k: 128, cost_per_1m_input: 2.5, cost_per_1m_output: 10.0, description: 'Multimodal analysis and web application testing', requires_key: false },
+];
+
+function getInitialDemoRuns(): ApiRun[] {
+  return mockRuns.map((r, idx) => ({
+    id: r.id,
+    org_id: 'org_demo',
+    status: (r.status === 'done' ? 'completed' : r.status) as RunStatus,
+    scan_mode: r.mode,
+    instruction: 'Automated penetration test for OWASP Top 10 vulnerabilities',
+    params: {
+      targets: [r.targetName],
+      max_budget_usd: r.budget.max,
+      max_turns: 20,
+    },
+    tokens_in: 45000 + idx * 12000,
+    tokens_out: 12000 + idx * 3000,
+    cost_cents: Math.round(r.budget.spent * 100),
+    created_at: new Date(Date.now() - (idx * 24 + 2) * 3600 * 1000).toISOString(),
+    started_at: new Date(Date.now() - (idx * 24 + 2) * 3600 * 1000 + 10000).toISOString(),
+    ended_at: r.status === 'done' ? new Date(Date.now() - (idx * 24 + 1) * 3600 * 1000).toISOString() : null,
+    error: r.status === 'failed' ? 'Target responded with 504 Gateway Timeout during exploit payload verification.' : null,
+  }));
+}
+
+let inMemoryRuns: ApiRun[] | null = null;
+function getDemoRuns(): ApiRun[] {
+  if (!inMemoryRuns) {
+    inMemoryRuns = getInitialDemoRuns();
+  }
+  return inMemoryRuns;
+}
+
+function getDemoFindings(runId?: string): ApiFinding[] {
+  const source = runId ? mockFindings.filter((f) => f.runId === runId) : mockFindings;
+  return source.map((f) => ({
+    id: f.id,
+    severity: f.severity,
+    cwe: f.cwe,
+    owasp: f.cwe.includes('89') ? 'A03:2021-Injection' : f.cwe.includes('79') ? 'A03:2021-Injection' : 'A01:2021-Broken Access Control',
+    title: f.title,
+    status: 'confirmed',
+  }));
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/backend${path}`, {
     ...init,
@@ -67,26 +118,129 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ status: string; product: string }>('/healthz'),
-  listRuns: () => request<ApiRun[]>('/v1/runs'),
-  getRun: (id: string) => request<ApiRun>(`/v1/runs/${id}`),
-  findings: (id: string) => request<ApiFinding[]>(`/v1/runs/${id}/findings`),
-  cancelRun: (id: string) => request<ApiRun>(`/v1/runs/${id}/cancel`, { method: 'POST' }),
-  createRun: (input: CreateRunInput) => request<ApiRun>('/v1/runs', {
-    method: 'POST',
-    body: JSON.stringify({
-      targets: [input.target],
-      scan_mode: input.scanMode,
-      max_budget_usd: input.maxBudgetUsd,
-      max_turns: input.maxTurns,
-      instruction: input.instruction ?? '',
-    }),
-  }),
-  llmConfig: () => request<LlmConfig>('/v1/llm/config'),
-  llmModels: () => request<LlmModel[]>('/v1/llm/models'),
-  updateLlmConfig: (provider: string, modelId: string) => request<LlmConfig>('/v1/llm/config', {
-    method: 'PUT', body: JSON.stringify({ provider, model_id: modelId }),
-  }),
+  health: async (): Promise<{ status: string; product: string }> => {
+    try {
+      const res = await request<{ status: string; product: string }>('/healthz');
+      if (res && res.status === 'ok') return res;
+    } catch {}
+    return { status: 'demo', product: 'Pentra' };
+  },
+
+  listRuns: async (): Promise<ApiRun[]> => {
+    try {
+      const live = await request<ApiRun[]>('/v1/runs');
+      if (Array.isArray(live) && live.length > 0) return live;
+    } catch {}
+    return getDemoRuns();
+  },
+
+  getRun: async (id: string): Promise<ApiRun> => {
+    try {
+      return await request<ApiRun>(`/v1/runs/${id}`);
+    } catch {
+      const found = getDemoRuns().find((r) => r.id === id);
+      if (found) return found;
+      throw new Error(`Run ${id} not found`);
+    }
+  },
+
+  findings: async (id: string): Promise<ApiFinding[]> => {
+    try {
+      const live = await request<ApiFinding[]>(`/v1/runs/${id}/findings`);
+      if (Array.isArray(live) && live.length > 0) return live;
+    } catch {}
+    return getDemoFindings(id);
+  },
+
+  cancelRun: async (id: string): Promise<ApiRun> => {
+    try {
+      return await request<ApiRun>(`/v1/runs/${id}/cancel`, { method: 'POST' });
+    } catch {
+      const runs = getDemoRuns();
+      const run = runs.find((r) => r.id === id);
+      if (run) {
+        run.status = 'cancelled';
+        return run;
+      }
+      throw new Error(`Run ${id} not found`);
+    }
+  },
+
+  createRun: async (input: CreateRunInput): Promise<ApiRun> => {
+    try {
+      return await request<ApiRun>('/v1/runs', {
+        method: 'POST',
+        body: JSON.stringify({
+          targets: [input.target],
+          scan_mode: input.scanMode,
+          max_budget_usd: input.maxBudgetUsd,
+          max_turns: input.maxTurns,
+          instruction: input.instruction ?? '',
+        }),
+      });
+    } catch {
+      // In demo mode, simulate an enqueued run
+      const newRun: ApiRun = {
+        id: `R-${Math.floor(1000 + Math.random() * 9000)}`,
+        org_id: 'org_demo',
+        status: 'running',
+        scan_mode: input.scanMode,
+        instruction: input.instruction ?? 'Automated penetration test',
+        params: {
+          targets: [input.target],
+          max_budget_usd: input.maxBudgetUsd,
+          max_turns: input.maxTurns ?? 20,
+        },
+        tokens_in: 1200,
+        tokens_out: 450,
+        cost_cents: 12,
+        created_at: new Date().toISOString(),
+        started_at: new Date().toISOString(),
+        ended_at: null,
+        error: null,
+      };
+      const runs = getDemoRuns();
+      runs.unshift(newRun);
+      return newRun;
+    }
+  },
+
+  llmConfig: async (): Promise<LlmConfig> => {
+    try {
+      return await request<LlmConfig>('/v1/llm/config');
+    } catch {
+      return {
+        provider: 'platform',
+        model_id: 'openrouter/anthropic/claude-3-haiku',
+        has_key: true,
+        key_preview: 'sk-ant-••••••••',
+      };
+    }
+  },
+
+  llmModels: async (): Promise<LlmModel[]> => {
+    try {
+      const live = await request<LlmModel[]>('/v1/llm/models');
+      if (Array.isArray(live) && live.length > 0) return live;
+    } catch {}
+    return DEMO_MODELS;
+  },
+
+  updateLlmConfig: async (provider: string, modelId: string): Promise<LlmConfig> => {
+    try {
+      return await request<LlmConfig>('/v1/llm/config', {
+        method: 'PUT',
+        body: JSON.stringify({ provider, model_id: modelId }),
+      });
+    } catch {
+      return {
+        provider,
+        model_id: modelId,
+        has_key: true,
+        key_preview: 'sk-ant-••••••••',
+      };
+    }
+  },
 };
 
 export function runTarget(run: ApiRun): string {

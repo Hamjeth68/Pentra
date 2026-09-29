@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { UserButton } from '@clerk/nextjs';
+import { Show, SignInButton, SignUpButton, UserButton } from '@clerk/nextjs';
 import styles from './Topbar.module.css';
 
 const LABELS: Record<string, string> = {
@@ -47,7 +47,17 @@ export default function Topbar({ onNewScan }: Props) {
         <button className={`btn-sm btn-brand ${styles.newScan}`} onClick={onNewScan}>
           + New Scan
         </button>
-        <UserButton />
+        <Show when="signed-in">
+          <UserButton />
+        </Show>
+        <Show when="signed-out">
+          <SignInButton mode="modal">
+            <button className="btn-sm btn-ghost" style={{ fontSize: 12 }}>Sign In</button>
+          </SignInButton>
+          <SignUpButton mode="modal">
+            <button className="btn-sm btn-brand" style={{ fontSize: 12 }}>Sign Up</button>
+          </SignUpButton>
+        </Show>
       </div>
     </header>
   );

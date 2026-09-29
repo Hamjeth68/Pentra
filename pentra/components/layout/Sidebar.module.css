@@ -1,0 +1,154 @@
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: var(--sidebar);
+  border-right: 1px solid var(--sidebar-border);
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 16px;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 4px 16px;
+  margin-bottom: 4px;
+}
+
+.logoMark {
+  width: 28px;
+  height: 28px;
+  background: var(--brand);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.logoName {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--t1);
+  letter-spacing: -0.3px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t2);
+  text-decoration: none;
+  transition: background .12s, color .12s;
+}
+
+.navItem:hover {
+  background: var(--bg-hover);
+  color: var(--t1);
+}
+
+.navItem.active {
+  background: var(--bg-sel);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.navIcon {
+  width: 18px;
+  text-align: center;
+  font-size: 12px;
+  opacity: .7;
+}
+
+.spacer { flex: 1; }
+
+.newScanBtn {
+  width: 100%;
+  padding: 9px 0;
+  background: var(--brand);
+  color: #fff;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  transition: opacity .12s;
+}
+
+.newScanBtn:hover { opacity: .88; }
+
+.orgBlock {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+
+.orgAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--brand-dim);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.orgInfo {}
+.orgName { font-size: 12px; font-weight: 600; color: var(--t1); }
+.orgPlan { font-size: 10px; color: var(--low); font-weight: 600; }
+
+.userBlock {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background .12s;
+}
+
+.userBlock:hover { background: var(--bg-hover); }
+
+.userAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.userInfo {}
+.userName { font-size: 12px; font-weight: 600; color: var(--t1); }
+.userRole { font-size: 10px; color: var(--tm); }
+
+@media (max-width: 768px) {
+  .sidebar { display: none; }
+}
