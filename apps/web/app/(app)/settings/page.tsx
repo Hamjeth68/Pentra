@@ -1,6 +1,6 @@
 'use client';
 
-import { UserProfile } from '@clerk/nextjs';
+import { Show, UserProfile } from '@clerk/nextjs';
 import { useEffect, useState } from 'react';
 import { api, LlmModel } from '@/lib/api';
 import styles from './settings.module.css';
@@ -50,7 +50,9 @@ export default function SettingsPage() {
       </div>
 
       {tab === 'Account' && (
-        <UserProfile routing="hash" appearance={{ elements: { rootBox: { width: '100%' }, cardBox: { width: '100%' } } }} />
+        <Show when="signed-in">
+          <UserProfile routing="hash" appearance={{ elements: { rootBox: { width: '100%' }, cardBox: { width: '100%' } } }} />
+        </Show>
       )}
 
       {tab === 'AI Model' && (

@@ -129,7 +129,7 @@ export const api = {
   listRuns: async (): Promise<ApiRun[]> => {
     try {
       const live = await request<ApiRun[]>('/v1/runs');
-      if (Array.isArray(live) && live.length > 0) return live;
+      if (Array.isArray(live)) return live;
     } catch {}
     return getDemoRuns();
   },
@@ -147,7 +147,7 @@ export const api = {
   findings: async (id: string): Promise<ApiFinding[]> => {
     try {
       const live = await request<ApiFinding[]>(`/v1/runs/${id}/findings`);
-      if (Array.isArray(live) && live.length > 0) return live;
+      if (Array.isArray(live)) return live;
     } catch {}
     return getDemoFindings(id);
   },

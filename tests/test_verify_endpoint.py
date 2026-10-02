@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from control_plane.models import (
     Base,
@@ -35,6 +36,9 @@ def db_session():
     engine = create_engine(
         SQLITE_URL,
         connect_args={"check_same_thread": False},
+        # One shared connection: TestClient runs handlers in another thread, and
+        # each new :memory: connection would otherwise see an empty database.
+        poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
     Session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -56,7 +60,8 @@ def client(db_session):
 
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[current_org] = lambda: org
-    with TestClient(app) as c:
+    # Skip the startup create_all against the real DATABASE_URL (Postgres).
+    with patch("control_plane.main.init_db"), TestClient(app) as c:
         yield c, db_session, org
     app.dependency_overrides.clear()
 
