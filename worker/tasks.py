@@ -344,6 +344,15 @@ def _inject_byok_creds(db, org_id: str) -> str | None:
         env_var = _provider_env_var(config.model_id)
         if env_var:
             os.environ[env_var] = api_key
+    else:
+        # No stored key: use the platform key for this model's provider. The
+        # engine passes LLM_API_KEY to litellm as the default for EVERY
+        # provider, so a key for another provider left in LLM_API_KEY would be
+        # sent to the wrong vendor and fail auth.
+        env_var = _provider_env_var(config.model_id)
+        provider_key = os.environ.get(env_var, "") if env_var else ""
+        if provider_key:
+            os.environ["LLM_API_KEY"] = provider_key
     os.environ["STRIX_LLM"] = config.model_id
     return config.model_id
 
