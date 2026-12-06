@@ -1,5 +1,13 @@
 import { runs as mockRuns, findings as mockFindings } from './data';
 
+// Demo data is shown ONLY when NEXT_PUBLIC_PENTRA_DEMO=1. Otherwise API errors
+// surface as errors, so a failed call is never presented as a real result.
+const DEMO_MODE = process.env.NEXT_PUBLIC_PENTRA_DEMO === '1';
+function demoOr<T>(err: unknown, fallback: () => T): T {
+  if (!DEMO_MODE) throw err instanceof Error ? err : new Error(String(err));
+  return fallback();
+}
+
 export type RunStatus =
   | 'queued'
   | 'provisioning'
@@ -126,21 +134,24 @@ export const api = {
       const res = await request<{ status: string; product: string }>('/healthz');
       if (res && res.status === 'ok') return res;
     } catch {}
-    return { status: 'demo', product: 'Pentra' };
+    return { status: DEMO_MODE ? 'demo' : 'offline', product: 'Pentra' };
   },
 
   listRuns: async (): Promise<ApiRun[]> => {
     try {
       const live = await request<ApiRun[]>('/v1/runs');
       if (Array.isArray(live)) return live;
-    } catch {}
-    return getDemoRuns();
+      throw new Error('Unexpected response from /v1/runs');
+    } catch (err) {
+      return demoOr(err, getDemoRuns);
+    }
   },
 
   getRun: async (id: string): Promise<ApiRun> => {
     try {
       return await request<ApiRun>(`/v1/runs/${id}`);
-    } catch {
+    } catch (err) {
+      if (!DEMO_MODE) throw err;
       const found = getDemoRuns().find((r) => r.id === id);
       if (found) return found;
       throw new Error(`Run ${id} not found`);
@@ -151,14 +162,17 @@ export const api = {
     try {
       const live = await request<ApiFinding[]>(`/v1/runs/${id}/findings`);
       if (Array.isArray(live)) return live;
-    } catch {}
-    return getDemoFindings(id);
+      throw new Error('Unexpected response from findings endpoint');
+    } catch (err) {
+      return demoOr(err, () => getDemoFindings(id));
+    }
   },
 
   cancelRun: async (id: string): Promise<ApiRun> => {
     try {
       return await request<ApiRun>(`/v1/runs/${id}/cancel`, { method: 'POST' });
-    } catch {
+    } catch (err) {
+      if (!DEMO_MODE) throw err;
       const runs = getDemoRuns();
       const run = runs.find((r) => r.id === id);
       if (run) {
@@ -181,7 +195,8 @@ export const api = {
           instruction: input.instruction ?? '',
         }),
       });
-    } catch {
+    } catch (err) {
+      if (!DEMO_MODE) throw err;
       // In demo mode, simulate an enqueued run
       const newRun: ApiRun = {
         id: `R-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -211,7 +226,8 @@ export const api = {
   llmConfig: async (): Promise<LlmConfig> => {
     try {
       return await request<LlmConfig>('/v1/llm/config');
-    } catch {
+    } catch (err) {
+      if (!DEMO_MODE) throw err;
       return {
         provider: 'platform',
         model_id: 'openrouter/anthropic/claude-3-haiku',
@@ -225,8 +241,10 @@ export const api = {
   llmModels: async (): Promise<LlmModel[]> => {
     try {
       const live = await request<LlmModel[]>('/v1/llm/models');
-      if (Array.isArray(live) && live.length > 0) return live;
-    } catch {}
+      if (Array.isArray(live) && (live.length > 0 || !DEMO_MODE)) return live;
+    } catch (err) {
+      if (!DEMO_MODE) throw err;
+    }
     return DEMO_MODELS;
   },
 

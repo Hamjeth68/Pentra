@@ -1,4 +1,4 @@
-import { runs as mockRuns, findings as mockFindings } from './data';
+import { findings as mockFindings } from './data';
 
 export type RunStatus =
   | 'queued'
@@ -202,6 +202,14 @@ const demoFindings: ApiFinding[] = (mockFindings ?? []).map((f: any) => ({
 
 const BASE = '/api/backend';
 
+// Demo data is shown ONLY when NEXT_PUBLIC_PENTRA_DEMO=1. Otherwise API errors
+// surface as errors, so a failed call is never presented as a real result.
+const DEMO_MODE = process.env.NEXT_PUBLIC_PENTRA_DEMO === '1';
+function demoOr<T>(err: unknown, fallback: () => T): T {
+  if (!DEMO_MODE) throw err instanceof Error ? err : new Error(String(err));
+  return fallback();
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
@@ -221,7 +229,7 @@ export const api = {
   // Runs
   listRuns: async (): Promise<ApiRun[]> => {
     try { return await req<ApiRun[]>('/v1/runs'); }
-    catch { return mockRuns as ApiRun[]; }
+    catch (err) { return demoOr(err, () => [] as ApiRun[]); }
   },
   createRun: (body: {
     target: string; scanMode: 'quick' | 'standard' | 'deep';
@@ -247,7 +255,7 @@ export const api = {
   // Findings
   findings: async (runId: string): Promise<ApiFinding[]> => {
     try { return await req<ApiFinding[]>(`/v1/runs/${runId}/findings`); }
-    catch { return demoFindings.filter((f) => f.run_id === runId); }
+    catch (err) { return demoOr(err, () => demoFindings.filter((f) => f.run_id === runId)); }
   },
   listFindings: async (params?: {
     severity?: string; status?: string; run_id?: string;
@@ -260,7 +268,7 @@ export const api = {
     if (params?.limit)    qs.set('limit',    String(params.limit));
     if (params?.offset)   qs.set('offset',   String(params.offset));
     try { return await req<ApiFinding[]>(`/v1/findings?${qs}`); }
-    catch { return demoFindings; }
+    catch (err) { return demoOr(err, () => demoFindings); }
   },
   patchFinding: (id: string, body: { status: string }) =>
     req<ApiFinding>(`/v1/findings/${id}`, {
@@ -271,7 +279,7 @@ export const api = {
   // Targets
   listTargets: async (): Promise<ApiTarget[]> => {
     try { return await req<ApiTarget[]>('/v1/targets'); }
-    catch { return demoTargets; }
+    catch (err) { return demoOr(err, () => demoTargets); }
   },
   createTarget: (body: { value: string; kind?: string; asset_type?: string }) =>
     req<ApiTarget>('/v1/targets', { method: 'POST', body: JSON.stringify(body) }),

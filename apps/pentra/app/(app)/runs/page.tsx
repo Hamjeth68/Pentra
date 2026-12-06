@@ -158,7 +158,7 @@ function LiveLog({ runId, onPhase }: { runId: string; onPhase: (p: number) => vo
 function RunDetail({ run, onVerify }: { run: ApiRun; onVerify: () => void }) {
   const [phase, setPhase] = useState(-1);
   const handlePhase = useCallback((p: number) => setPhase(p), []);
-  const isLive = run.status === 'running' || run.status === 'pending';
+  const isLive = ['queued', 'provisioning', 'running', 'verifying', 'finalizing'].includes(run.status);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const router = useRouter();
@@ -191,7 +191,7 @@ function RunDetail({ run, onVerify }: { run: ApiRun; onVerify: () => void }) {
             </span>
             <span className={styles.metaItem}>{engType}</span>
             <span className={styles.metaItem}>{fmtDate(run.created_at)}</span>
-            <span className={styles.metaItem}>⏱ {fmtDuration(run.started_at ?? null, run.finished_at ?? null)}</span>
+            <span className={styles.metaItem}>⏱ {fmtDuration(run.started_at ?? null, run.ended_at ?? null)}</span>
           </div>
         </div>
         {run.status === 'completed' && !run.verify_of_run_id && (
