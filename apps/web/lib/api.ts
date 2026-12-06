@@ -48,7 +48,10 @@ export interface CreateRunInput {
   instruction?: string;
 }
 
-export interface LlmConfig { provider: string; model_id: string; has_key: boolean; key_preview: string | null }
+export interface LlmConfig { provider: string; model_id: string; has_key: boolean; key_preview: string | null; saved_key_providers: string[] }
+export interface LlmTestResult { ok: boolean; provider: string; model_id: string; response_ms: number }
+export interface LlmBalance { provider: string; supported: boolean; total_credits_usd: number | null; total_usage_usd: number | null; remaining_usd: number | null; is_free_tier: boolean | null; note: string | null }
+export interface PlatformApiKey { id: string; name: string; role: string; prefix: string; created_at: string | null; last_used_at: string | null }
 export interface LlmModel { model_id: string; display_name: string; provider: string; tier: string; context_k: number; cost_per_1m_input: number; cost_per_1m_output: number; description: string; requires_key: boolean }
 
 // ── Demo Fallbacks ──
@@ -212,8 +215,9 @@ export const api = {
       return {
         provider: 'platform',
         model_id: 'openrouter/anthropic/claude-3-haiku',
-        has_key: true,
-        key_preview: 'sk-ant-••••••••',
+        has_key: false,
+        key_preview: null,
+        saved_key_providers: [],
       };
     }
   },
@@ -226,19 +230,39 @@ export const api = {
     return DEMO_MODELS;
   },
 
-  updateLlmConfig: async (provider: string, modelId: string): Promise<LlmConfig> => {
-    try {
-      return await request<LlmConfig>('/v1/llm/config', {
-        method: 'PUT',
-        body: JSON.stringify({ provider, model_id: modelId }),
-      });
-    } catch {
-      return {
-        provider,
-        model_id: modelId,
-        has_key: true,
-        key_preview: 'sk-ant-••••••••',
-      };
+  // Saves must surface failures — no demo fallback here.
+  updateLlmConfig: (provider: string, modelId: string): Promise<LlmConfig> =>
+    request<LlmConfig>('/v1/llm/config', {
+      method: 'PUT',
+      body: JSON.stringify({ provider, model_id: modelId }),
+    }),
+
+  saveLlmKey: (provider: string, key: string): Promise<LlmConfig> =>
+    request<LlmConfig>('/v1/llm/key', {
+      method: 'PUT',
+      body: JSON.stringify({ provider, key }),
+    }),
+
+  testLlmKey: (): Promise<LlmTestResult> =>
+    request<LlmTestResult>('/v1/llm/config/test', { method: 'POST' }),
+
+  removeLlmKey: (provider: string): Promise<LlmConfig> =>
+    request<LlmConfig>(`/v1/llm/config/key?provider=${encodeURIComponent(provider)}`, { method: 'DELETE' }),
+
+  llmBalance: (provider: string): Promise<LlmBalance> =>
+    request<LlmBalance>(`/v1/llm/balance?provider=${encodeURIComponent(provider)}`),
+
+  listApiKeys: (): Promise<PlatformApiKey[]> => request<PlatformApiKey[]>('/v1/api-keys'),
+
+  createApiKey: (name: string, role: string): Promise<PlatformApiKey & { key: string }> =>
+    request<PlatformApiKey & { key: string }>('/v1/api-keys', { method: 'POST', body: JSON.stringify({ name, role }) }),
+
+  revokeApiKey: async (id: string): Promise<void> => {
+    const response = await fetch(`/api/backend/v1/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE', cache: 'no-store' });
+    if (!response.ok) {
+      let detail = `${response.status} ${response.statusText}`;
+      try { const body = await response.json(); if (typeof body.detail === 'string') detail = body.detail; } catch {}
+      throw new Error(detail);
     }
   },
 };

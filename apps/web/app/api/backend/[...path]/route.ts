@@ -12,24 +12,26 @@ function backendUrl(path: string[], request: NextRequest): URL {
 }
 
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  let userId: string | null = null;
+  // The control plane verifies this Clerk session token itself
+  // (control_plane/clerk_auth.py); no identity is asserted by this proxy.
   let token: string | null = null;
   try {
-    const authObj = await auth();
-    userId = authObj.userId;
-    token = await authObj.getToken();
-  } catch {}
+    token = await (await auth()).getToken();
+  } catch {
+    token = null;
+  }
+  if (!token) {
+    return Response.json({ detail: 'Sign in to continue.' }, { status: 401 });
+  }
 
   const { path } = await context.params;
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   if (contentType) headers.set('content-type', contentType);
-  if (token) headers.set('authorization', `Bearer ${token}`);
-  if (userId) {
-    headers.set('x-pentra-user-id', userId);
-  } else {
-    headers.set('x-pentra-user-id', 'guest-user');
-  }
+  headers.set('authorization', `Bearer ${token}`);
+  // Optional org selector; the API checks it against the user's memberships.
+  const org = request.headers.get('x-pentra-org');
+  if (org) headers.set('x-pentra-org', org);
 
   try {
     const response = await fetch(backendUrl(path, request), {
