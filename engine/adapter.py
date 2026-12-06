@@ -17,34 +17,20 @@ Signature verified against strix.core.runner.run_strix_scan on 2026-09-25:
 
 from __future__ import annotations
 
+import asyncio
 import json
-import os
-from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
-# Default sandbox image, from strix/config/settings.py (STRIX_IMAGE). Pin it.
-DEFAULT_IMAGE = os.environ.get("STRIX_IMAGE", "ghcr.io/usestrix/strix-sandbox:1.3.0")
-
-
-@dataclass
-class ScanRequest:
-    """A tenant's scan request, normalized before it touches the engine."""
-
-    scan_id: str
-    targets: list[str]                       # e.g. ["./repo", "https://app.example.com"]
-    instruction: str = ""
-    scan_mode: str = "deep"                  # see strix/skills/scan_modes/
-    model: str | None = None                 # BYOK model id, e.g. "openrouter/z-ai/glm-5.3"
-    max_turns: int | None = None
-    max_budget_usd: float | None = None      # hard cost cap — ALWAYS set this in prod
-    image: str = DEFAULT_IMAGE
-    local_sources: list[dict[str, Any]] = field(default_factory=list)
-
-
-# (event_type, payload) — matches pentra StreamEventSink = Callable[[str, Any], None]
-EventSink = Callable[[str, Any], None]
-# phase string — matches pentra StatusSink
-StatusSink = Callable[[str], None]
+# Shared request/scope types live in the engine contract; re-exported here so
+# existing imports from engine.adapter keep working.
+from engine.contract import (  # noqa: F401
+    DEFAULT_IMAGE,
+    EventSink,
+    ScanRequest,
+    ScopeViolation,
+    StatusSink,
+    assert_in_scope,
+)
 
 
 def build_targets_info(targets: list[str]) -> list[dict[str, Any]]:
@@ -107,30 +93,134 @@ async def run_scan(
 
     Returns a plain dict summary so nothing pentra-typed escapes this module.
     """
+    assert_in_scope(req)  # before importing or starting anything
+
     from strix.core.runner import run_strix_scan  # lazy import
+
+    _relax_tool_schemas_for_strict_providers()
 
     scan_config = build_scan_config(req)
 
-    result = await run_strix_scan(
-        scan_config=scan_config,
-        scan_id=req.scan_id,
-        image=req.image,
-        local_sources=req.local_sources or None,
-        interactive=False,
-        model=req.model,
-        max_turns=req.max_turns if req.max_turns is not None else _default_max_turns(),
-        max_budget_usd=req.max_budget_usd,
-        cleanup_on_exit=True,
-        event_sink=event_sink,
-        status_sink=status_sink,
-    )
+    report_state = _open_report_state(req.scan_id, scan_config)
+    result: Any = None
+    end_status = "stopped"
+    try:
+        result = await run_strix_scan(
+            scan_config=scan_config,
+            scan_id=req.scan_id,
+            image=req.image,
+            local_sources=req.local_sources or None,
+            interactive=False,
+            model=req.model,
+            max_turns=req.max_turns if req.max_turns is not None else _default_max_turns(),
+            max_budget_usd=req.max_budget_usd,
+            cleanup_on_exit=True,
+            event_sink=event_sink,
+            status_sink=status_sink,
+        )
+    except asyncio.CancelledError:
+        end_status = "interrupted"
+        raise
+    except BaseException:
+        end_status = "failed"
+        raise
+    finally:
+        _close_report_state(report_state, end_status)
     return _summarize(req.scan_id, result)
+
+
+def _open_report_state(scan_id: str, scan_config: dict[str, Any]) -> Any:
+    """Install the engine's per-scan ReportState, as strix/interface/cli.py does.
+
+    Without it the engine silently drops everything it reports: findings
+    (create_vulnerability_report), the final report (finish_scan), token/cost
+    accounting, and — critically — the max_budget_usd cap, whose hook reads the
+    running cost from this state and does nothing when it is absent.
+
+    The engine keeps this state in a process-global, so two scans in one
+    process would mix findings and spend across tenants. Refuse rather than
+    share; the RQ worker runs one job per process.
+    """
+    from strix.report.state import ReportState, get_global_report_state, set_global_report_state
+
+    if get_global_report_state() is not None:
+        raise RuntimeError(
+            "another scan's report state is active in this process; "
+            "run one scan per process so findings and spend cannot cross scans"
+        )
+    report_state = ReportState(scan_id)
+    report_state.hydrate_from_run_dir()
+    report_state.set_scan_config(scan_config)
+    report_state.save_run_data()
+    set_global_report_state(report_state)
+    return report_state
+
+
+def _close_report_state(report_state: Any, status: str) -> None:
+    """Flush run.json (usage, status) and release the process-global state.
+
+    A run that called finish_scan is already 'completed'; save_run_data never
+    downgrades that, so status only lands on runs that ended another way. Runs
+    on cancel too, so the worker can still bill a cancelled run's usage.
+    """
+    from strix.report.state import get_global_report_state, set_global_report_state
+
+    try:
+        report_state.save_run_data(status=status)
+    finally:
+        if get_global_report_state() is report_state:
+            set_global_report_state(None)
 
 
 def _default_max_turns() -> int:
     from strix.core.runner import DEFAULT_MAX_TURNS  # lazy import
 
     return DEFAULT_MAX_TURNS
+
+
+def _relax_tool_schemas_for_strict_providers() -> None:
+    """Make the engine's tool JSON-schemas survive strict providers (e.g. Groq).
+
+    Some engine tools declare ``"required": []`` with ``"properties": {}``. The
+    agents-SDK serializer drops the empty ``properties`` but keeps the empty
+    ``required``, and strict validators (Groq / OpenAI function-calling) then
+    reject the tool: "'required' present but 'properties' is missing". An empty
+    ``required`` constrains nothing, so we drop it (recursively) from every
+    registered tool's schema. Idempotent and safe for lenient providers too.
+
+    This lives in the adapter — the single strix seam — so a future engine
+    version that fixes its own schemas simply makes this a no-op.
+    """
+    try:
+        from strix.agents import factory
+    except Exception:  # noqa: BLE001 — never let a compat shim break a scan
+        return
+
+    def _strip_empty_required(node: Any) -> None:
+        if isinstance(node, dict):
+            if isinstance(node.get("required"), list) and not node["required"]:
+                node.pop("required", None)
+            for value in node.values():
+                _strip_empty_required(value)
+        elif isinstance(node, list):
+            for item in node:
+                _strip_empty_required(item)
+
+    seen: set[int] = set()
+    tool_groups = [
+        getattr(factory, "_BASE_TOOLS", ()),
+        getattr(factory, "_EXTRA_TOOLS", ()),
+    ]
+    try:
+        tool_groups.append(factory.registered_agent_tools())
+    except Exception:  # noqa: BLE001
+        pass
+    for group in tool_groups:
+        for tool in group or ():
+            schema = getattr(tool, "params_json_schema", None)
+            if isinstance(schema, dict) and id(schema) not in seen:
+                seen.add(id(schema))
+                _strip_empty_required(schema)
 
 
 def collect_findings(scan_id: str) -> list[dict[str, Any]]:
@@ -194,10 +284,19 @@ def collect_usage(scan_id: str) -> dict[str, Any]:
     }
 
 
+def collect_report_path(scan_id: str) -> str | None:
+    """Path of the engine's final markdown report, if finish_scan wrote one."""
+    from strix.core.paths import run_dir_for
+
+    path = run_dir_for(scan_id) / "penetration_test_report.md"
+    return str(path) if path.is_file() else None
+
+
 def _summarize(scan_id: str, result: Any) -> dict[str, Any]:
     return {
         "scan_id": scan_id,
         "completed": result is not None,
         "findings": collect_findings(scan_id),
         "usage": collect_usage(scan_id),
+        "report_path": collect_report_path(scan_id),
     }
