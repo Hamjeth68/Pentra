@@ -2,10 +2,29 @@
   "name": "agentic-pentesting",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "dev": "npm --prefix apps/web run dev",
-    "build": "npm --prefix apps/web run build",
-    "start": "npm --prefix apps/web run start",
-    "lint": "npm --prefix apps/web run lint"
+    "setup": "pnpm install && (test -x .venv/bin/python || UV_CACHE_DIR=.uv-cache uv venv --python 3.12) && UV_CACHE_DIR=.uv-cache uv pip install --python .venv/bin/python -r requirements.txt && (test -f .env || cp .env.example .env)",
+    "dev": "pnpm infra && concurrently -k -n api,worker,web,pentra -c blue,magenta,green,cyan \"pnpm:dev:api\" \"pnpm:dev:worker\" \"pnpm:dev:web\" \"pnpm:dev:pentra\"",
+    "dev:apps": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:services": "pnpm infra && concurrently -k -n api,worker -c blue,magenta \"pnpm:dev:api\" \"pnpm:dev:worker\"",
+    "dev:web": "pnpm --filter @pentra/web dev",
+    "dev:pentra": "pnpm --filter @pentra/pentra dev",
+    "dev:api": "scripts/run.sh api",
+    "dev:worker": "scripts/run.sh worker",
+    "build": "pnpm --filter \"./apps/*\" build",
+    "start": "pnpm --parallel --filter \"./apps/*\" start",
+    "typecheck": "pnpm --filter \"./apps/*\" typecheck",
+    "lint": "pnpm --filter \"./apps/*\" lint",
+    "test": ".venv/bin/python -m pytest -q",
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "infra": "docker compose up -d db redis",
+    "stop": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   }
 }

@@ -10,16 +10,19 @@ strix_runs/
 
 # AI Gateway example — never commit secrets
 ai-gateway-example/.env.local
-ai-gateway-example/node_modules/
 
 # Next.js
-apps/web/.next/
-apps/web/node_modules/
+node_modules/
+.next/
 *.tsbuildinfo
 
 # SQLite
 *.db
 *.db-journal
 
-apps/web/.env.local
-apps/web/.clerk/
+apps/*/.env.local
+apps/*/.clerk/
+
+docs
+.archify
+.security-audit
