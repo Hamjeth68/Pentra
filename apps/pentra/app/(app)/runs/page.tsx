@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { Suspense, useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { api, ApiRun } from '@/lib/api';
 import styles from './runs.module.css';
@@ -277,7 +277,7 @@ function RunRow({
 
 /* ── Page ───────────────────────────────────────────────────── */
 
-export default function RunsPage() {
+function RunsView() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const selectedId = searchParams.get('run');
@@ -334,5 +334,14 @@ export default function RunsPage() {
         )}
       </main>
     </div>
+  );
+}
+
+// useSearchParams() needs a Suspense boundary or the production build fails.
+export default function RunsPage() {
+  return (
+    <Suspense>
+      <RunsView />
+    </Suspense>
   );
 }
