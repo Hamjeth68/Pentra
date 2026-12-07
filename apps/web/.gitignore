@@ -1,0 +1,4 @@
+.env.local
+.clerk/
+AGENTS.md
+CLAUDE.md

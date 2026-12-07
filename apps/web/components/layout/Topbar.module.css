@@ -37,6 +37,11 @@
 
 .newScan { display: none; }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .newScan { display: flex; }
+}
+
+@media (max-width: 480px) {
+  .topbar { padding-inline: 12px; }
+  .bc1, .bcSep { display: none; }
 }

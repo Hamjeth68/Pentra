@@ -149,6 +149,6 @@
 .userName { font-size: 12px; font-weight: 600; color: var(--t1); }
 .userRole { font-size: 10px; color: var(--tm); }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .sidebar { display: none; }
 }

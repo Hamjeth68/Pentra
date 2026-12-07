@@ -43,6 +43,12 @@
 }
 .addBtn:hover { opacity: .88; }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .nav { display: flex; }
+}
+
+@media (max-width: 420px) {
+  .item {
+    padding-inline: 6px;
+  }
 }

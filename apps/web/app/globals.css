@@ -184,6 +184,8 @@ tr:hover td { background: var(--bg-hover); cursor: pointer; }
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .section-head {
   display: flex;
@@ -286,6 +288,21 @@ tr:hover td { background: var(--bg-hover); cursor: pointer; }
 .form-field label { font-size: 12px; font-weight: 600; color: var(--t2); }
 .form-field input, .form-field select { width: 100%; }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .stats-row { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 600px) {
+  .stats-row { grid-template-columns: 1fr; }
+  .screen-header {
+    align-items: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .section-card { padding: 14px; }
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: 72px;
+  }
 }

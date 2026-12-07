@@ -1,0 +1,10 @@
+.shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(91, 138, 240, 0.18), transparent 34%),
+    radial-gradient(circle at 80% 80%, rgba(61, 200, 122, 0.12), transparent 30%),
+    var(--bg);
+}

@@ -19,9 +19,15 @@
   padding: 20px 24px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .content {
     padding: 16px;
     padding-bottom: 72px;
+  }
+}
+
+@media (max-width: 480px) {
+  .content {
+    padding: 12px 12px 72px;
   }
 }

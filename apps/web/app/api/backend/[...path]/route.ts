@@ -12,18 +12,24 @@ function backendUrl(path: string[], request: NextRequest): URL {
 }
 
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  const { userId, getToken } = await auth();
-  if (!userId) {
-    return Response.json({ detail: 'Unauthorized' }, { status: 401 });
-  }
+  let userId: string | null = null;
+  let token: string | null = null;
+  try {
+    const authObj = await auth();
+    userId = authObj.userId;
+    token = await authObj.getToken();
+  } catch {}
 
   const { path } = await context.params;
-  const token = await getToken();
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   if (contentType) headers.set('content-type', contentType);
   if (token) headers.set('authorization', `Bearer ${token}`);
-  headers.set('x-pentra-user-id', userId);
+  if (userId) {
+    headers.set('x-pentra-user-id', userId);
+  } else {
+    headers.set('x-pentra-user-id', 'guest-user');
+  }
 
   try {
     const response = await fetch(backendUrl(path, request), {

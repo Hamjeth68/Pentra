@@ -1,4 +1,4 @@
-.PHONY: setup infra infra-demo dev test spike stop
+.PHONY: setup infra infra-demo dev test spike stop web
 
 setup:
 	@test -x .venv/bin/python || UV_CACHE_DIR=.uv-cache uv venv --python 3.12
@@ -13,6 +13,9 @@ infra-demo:
 
 dev: infra
 	./scripts/dev.sh
+
+web:
+	npm --prefix apps/web run dev
 
 test:
 	.venv/bin/pytest -q
