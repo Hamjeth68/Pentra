@@ -1,22 +1,51 @@
 # Pentest SaaS starter (Pentra engine)
 
-A locally runnable control plane + worker that drives the vendored Apache-2.0
-Pentra engine through one adapter. It is a product foundation, not yet a secure
+A locally runnable control plane + worker that drives the Apache-2.0 Strix
+engine (`strix-agent==1.6.2`, installed from PyPI) through one adapter. It is a product foundation, not yet a secure
 multi-tenant SaaS.
 
 ## Local setup
 
-Requirements: Python 3.12, `uv`, and a running Docker daemon (Docker Desktop or
-Colima). Then:
+This is a monorepo: two Next.js apps in a pnpm workspace (`apps/*`) plus the
+Python control plane and worker at the root.
+
+| Service | Path | URL |
+| --- | --- | --- |
+| API (FastAPI) | `control_plane/` | http://localhost:8000/docs |
+| Worker (RQ) | `worker/` | (queue `scans`) |
+| Dashboard | `apps/web` (`@pentra/web`, deployed to Vercel) | http://localhost:3000 |
+| Dashboard (Tailwind) | `apps/pentra` (`@pentra/pentra`) | http://localhost:3002 (`PENTRA_PORT`) |
+| Postgres / Redis | `docker-compose.yml` | :55432 / :56379 |
+
+Requirements: Node 20+, pnpm 11+, Python 3.12, `uv`, and a running Docker
+daemon (Docker Desktop or Colima). Then:
 
 ```bash
-make setup
+pnpm setup        # pnpm install + Python venv + .env
 # Edit .env: choose STRIX_LLM and add its LLM_API_KEY.
-make dev
+pnpm dev          # Postgres + Redis, then API, worker and both web apps
 ```
 
-Open `http://localhost:8000/docs`. `make dev` runs Postgres and Redis in
-Compose, then runs the API and RQ worker on the host. Host execution is
+Common commands (run from the repo root):
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Everything: infra, API, worker, both web apps (Ctrl-C stops all) |
+| `pnpm dev:services` | Infra + API + worker only |
+| `pnpm dev:apps` | Both web apps only |
+| `pnpm dev:api` / `dev:worker` / `dev:web` / `dev:pentra` | One service |
+| `pnpm build` | Production build of both web apps |
+| `pnpm typecheck` | `tsc --noEmit` in both web apps |
+| `pnpm lint` | Lint both web apps |
+| `pnpm test` | Python test suite |
+| `pnpm check` | typecheck + test + build |
+| `pnpm infra` / `pnpm stop` | Start / stop Postgres and Redis |
+
+The Makefile targets (`make setup`, `make dev`, `make dev-all`, `make test`,
+`make web`, `make pentra`, `make stop`) still work. `make dev` runs only infra,
+API and worker.
+
+The API and worker run on the host, not in Compose. Host execution is
 intentional: it lets Pentra safely mount an authorized local repository into its
 sandbox container without Docker-in-Docker path mismatches.
 
@@ -34,7 +63,7 @@ for local regressions and `make stop` to stop Postgres and Redis.
 ## Make it your product
 
 Set `PRODUCT_NAME` in `.env` for the API/OpenAPI identity. Keep product code in
-`control_plane/`, `worker/`, and your future frontend; keep upstream-specific
+`control_plane/`, `worker/`, and `apps/`; keep upstream-specific
 code behind `engine/adapter.py`. Before distribution, replace Pentra names and
 artwork in user-facing surfaces, while retaining the Apache-2.0 license and
 required notices and documenting significant engine changes.
@@ -51,13 +80,20 @@ control_plane/            # FastAPI API — owns tenancy/runs/findings/usage. No
 worker/                   # Data plane — runs the engine inside isolation.
   backend.py              #   §3 tenant-isolated sandbox backend (stub of the contract)
   tasks.py                #   RQ job: status → BYOK inject → run_scan → persist
+apps/web/                 # Next.js dashboard (@pentra/web), deployed to Vercel
+apps/pentra/              # Next.js + Tailwind dashboard (@pentra/pentra)
+ai-gateway-example/       # Standalone AI SDK example (workspace package)
+scripts/run.sh            # Runs the API or worker with .env loaded
+package.json pnpm-workspace.yaml pnpm-lock.yaml   # JS workspace root
 requirements.txt .env.example docker-compose.yml
 ```
 
 ## The one seam that matters
 
-`engine/adapter.py` wraps `strix.core.runner.run_strix_scan` using the vendored
-Pentra 1.6.2 source and its default sandbox image.
+`engine/adapter.py` wraps `strix.core.runner.run_strix_scan` from the
+`strix-agent==1.6.2` PyPI package (pinned in `requirements.txt`) and its default
+sandbox image. The renamed local fork (`strix-main`, package `pentra` 1.0.0) is
+not used by the SaaS; switching to it is an open decision.
 Nothing else imports pentra, so upstream refactors break exactly one file. Keep it
 thin and pin the Pentra version.
 

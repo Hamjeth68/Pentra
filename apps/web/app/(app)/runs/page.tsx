@@ -16,7 +16,12 @@ function RunDetail({ run, findings, refresh }: { run: ApiRun; findings: ApiFindi
   const counts = findings.reduce<Record<string, number>>((all, item) => { all[item.severity] = (all[item.severity] ?? 0) + 1; return all; }, {});
   const max = run.params.max_budget_usd ?? 0;
   const spent = run.cost_cents / 100;
-  const cancel = async () => { await api.cancelRun(run.id); refresh(); };
+  const [cancelError, setCancelError] = useState('');
+  const cancel = async () => {
+    setCancelError('');
+    try { await api.cancelRun(run.id); refresh(); }
+    catch (err) { setCancelError(err instanceof Error ? err.message : 'Cancel failed'); }
+  };
   return <div className={styles.detail}>
     <div className={styles.detailHeader}><div><div className={styles.detailTitle}>{run.id}</div><div className={styles.detailSub}>{runTarget(run)} · {run.scan_mode} mode · created {relativeTime(run.created_at)}</div></div><span className={`badge badge-${statusBadge(run.status)}`}>{run.status.toUpperCase()}</span></div>
     <div className={styles.phases}>{phases(run).map((phase) => <div key={phase.name} className={`${styles.phase} ${styles[`phase-${phase.state}`]}`}><div className={styles.phaseCircle} /><div className={styles.phaseName}>{phase.name}</div></div>)}<div className={styles.phaseLine} /></div>
@@ -24,6 +29,7 @@ function RunDetail({ run, findings, refresh }: { run: ApiRun; findings: ApiFindi
     <div className={styles.budgetRow}><span style={{ fontSize: 12, color: 'var(--tm)' }}>LLM Cost</span><span style={{ fontSize: 12, fontWeight: 600 }}>${spent.toFixed(2)}{max ? ` / $${max.toFixed(2)}` : ''}</span></div>
     <div className={styles.budgetTrack}><div className={styles.budgetFill} style={{ width: `${max ? Math.min(spent / max * 100, 100) : 0}%` }} /></div>
     {run.error && <div style={{ marginTop: 16, color: 'var(--crit)', whiteSpace: 'pre-wrap', fontSize: 12 }}>{run.error}</div>}
+    {cancelError && <div style={{ marginTop: 8, color: 'var(--crit)', fontSize: 12 }}>Cancel failed: {cancelError}</div>}
     <div className={styles.actions}><button className="btn-sm btn-ghost" onClick={refresh}>Refresh</button>{ACTIVE.has(run.status) && <button className="btn-sm btn-danger" onClick={cancel}>Cancel</button>}</div>
   </div>;
 }

@@ -57,6 +57,7 @@ async def main() -> int:
         scan_mode="deep",
         max_budget_usd=2.0,   # hard cap so the spike can't run up a bill
         max_turns=40,
+        scope_allowlist=[target],  # operator-supplied target you own
     )
 
     print(f"Starting scan {req.scan_id} against {target!r} …")
@@ -67,10 +68,9 @@ async def main() -> int:
     print(f"completed: {summary['completed']}")
     print(f"findings:  {len(summary['findings'])}")
     print(f"usage:     {summary['usage']}")
-    print(
-        "\nNote: findings/usage are 0 until you wire collect_findings/collect_usage "
-        "in engine/adapter.py to the run's SARIF + report state (strix/report/)."
-    )
+    print(f"report:    {summary['report_path'] or '(none — scan did not call finish_scan)'}")
+    for f in summary["findings"]:
+        print(f"  - [{f['severity']}] {f['title']}")
     return 0
 
 

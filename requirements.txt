@@ -7,6 +7,8 @@ pydantic>=2.7
 redis>=5.0
 rq>=1.16
 alembic>=1.13
+cryptography>=43.0          # AES-256-GCM sealing of stored secrets (BYOK keys)
+pyjwt[crypto]>=2.8          # Clerk session-token (RS256/JWKS) verification
 
 # The Pentra engine — installed from PyPI. All Pentra-specific imports are
 # isolated behind engine/adapter.py; nothing else imports pentra.* directly.
