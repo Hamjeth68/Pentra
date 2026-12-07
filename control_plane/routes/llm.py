@@ -123,7 +123,7 @@ _CATALOGUE: list[LlmModelInfo] = [
     LlmModelInfo(model_id="groq/qwen/qwen3.8-27b", display_name="Qwen 3.8 27B · Groq (Free tier)", provider="groq", tier="free", context_k=128, cost_per_1m_input=0, cost_per_1m_output=0, description="Qwen on Groq free tier — good reasoning and tool-calling.", requires_key=True),
     # Self-hosted via Ollama on the operator's machine (PENTRA_LOCAL_MODELS=1).
     # $0 and no provider content filter, but slow and much weaker than hosted models.
-    LlmModelInfo(model_id="ollama_chat/pentra-qwen3:8b", display_name="Qwen3 8B · Local (Ollama)", provider="ollama", tier="local", context_k=64, cost_per_1m_input=0, cost_per_1m_output=0, description="Runs on this machine through Ollama. Free and private, but slow and far less capable — for demos only.", requires_key=False),
+    LlmModelInfo(model_id="ollama_chat/pentra-qwen3:4b", display_name="Qwen3 4B Instruct · Local (Ollama)", provider="ollama", tier="local", context_k=64, cost_per_1m_input=0, cost_per_1m_output=0, description="Runs on this machine through Ollama. Free and private, but slow and far less capable — for demos only.", requires_key=False),
     LlmModelInfo(model_id="gemini/gemini-flash-latest", display_name="Gemini Flash (Free tier)", provider="google", tier="free", context_k=1000, cost_per_1m_input=0, cost_per_1m_output=0, description="Google AI Studio free tier — large context. Model IDs rotate; this alias tracks the current Flash. Get a key at aistudio.google.com.", requires_key=True),
 ]
 
@@ -152,7 +152,7 @@ _DEFAULT_MODEL = {
     LlmProvider.openai: "openai/gpt-4o-mini",
     LlmProvider.google: "gemini/gemini-2.5-flash",
     LlmProvider.groq: "groq/openai/gpt-oss-20b",
-    LlmProvider.ollama: "ollama_chat/pentra-qwen3:8b",
+    LlmProvider.ollama: "ollama_chat/pentra-qwen3:4b",
 }
 
 # litellm model-id prefix -> provider whose key the model needs.

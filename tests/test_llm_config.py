@@ -142,7 +142,7 @@ def test_balance_openrouter_and_unsupported(client):
                  "total_usage_usd": 2.5, "remaining_usd": 7.5, "is_free_tier": False, "note": None}
 
 
-LOCAL_MODEL = "ollama_chat/pentra-qwen3:8b"
+LOCAL_MODEL = "ollama_chat/pentra-qwen3:4b"
 
 
 def test_local_models_hidden_and_refused_by_default(client, monkeypatch):
