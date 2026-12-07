@@ -140,3 +140,40 @@ def test_balance_openrouter_and_unsupported(client):
         b = c.get("/v1/llm/balance?provider=openrouter").json()
     assert b == {"provider": "openrouter", "supported": True, "total_credits_usd": 10.0,
                  "total_usage_usd": 2.5, "remaining_usd": 7.5, "is_free_tier": False, "note": None}
+
+
+LOCAL_MODEL = "ollama_chat/pentra-qwen3:8b"
+
+
+def test_local_models_hidden_and_refused_by_default(client, monkeypatch):
+    c, db, org = client
+    monkeypatch.delenv("PENTRA_LOCAL_MODELS", raising=False)
+    ids = [m["model_id"] for m in c.get("/v1/llm/models").json()]
+    assert LOCAL_MODEL not in ids
+    r = c.put("/v1/llm/config", json={"provider": "ollama", "model_id": LOCAL_MODEL})
+    assert r.status_code == 422
+
+
+def test_local_model_runs_without_key_when_enabled(client, monkeypatch):
+    from control_plane.routes.llm import resolve_run_model
+
+    c, db, org = client
+    monkeypatch.setenv("PENTRA_LOCAL_MODELS", "1")
+    assert LOCAL_MODEL in [m["model_id"] for m in c.get("/v1/llm/models").json()]
+    r = c.put("/v1/llm/config", json={"provider": "ollama", "model_id": LOCAL_MODEL})
+    assert r.status_code == 200, r.text
+    assert r.json()["has_key"] is False
+    resolve_run_model(db, org, None)  # keyless local model is allowed
+    with pytest.raises(Exception):
+        resolve_run_model(db, org, "openrouter/openai/gpt-4o")  # paid model still refused
+
+    monkeypatch.setenv("PENTRA_LOCAL_MODELS", "0")
+    with pytest.raises(Exception):
+        resolve_run_model(db, org, None)  # turning the switch off blocks it again
+
+
+def test_local_model_needs_ollama_provider(client, monkeypatch):
+    c, db, org = client
+    monkeypatch.setenv("PENTRA_LOCAL_MODELS", "1")
+    r = c.put("/v1/llm/config", json={"provider": "openrouter", "model_id": LOCAL_MODEL})
+    assert r.status_code == 422

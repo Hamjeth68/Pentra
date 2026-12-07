@@ -32,6 +32,13 @@ from ..routes.runs import current_org   # shared tenancy dependency (now real au
 router = APIRouter(prefix="/v1/llm", tags=["llm"])
 logger = logging.getLogger(__name__)
 
+
+def local_models_enabled() -> bool:
+    """Self-hosted (Ollama) models run on the operator's own machine and need no
+    key. Off by default so a hosted deployment never lets tenants spend the
+    operator's compute; turn on with PENTRA_LOCAL_MODELS=1 for local demos."""
+    return os.environ.get("PENTRA_LOCAL_MODELS", "").strip().lower() in {"1", "true", "yes"}
+
 # Models the platform tier may run on the platform's own key. Shared by the
 # config endpoint and run launch (control_plane.routes.runs) so a run cannot
 # pick a paid model the org has not configured.
@@ -114,6 +121,9 @@ _CATALOGUE: list[LlmModelInfo] = [
     LlmModelInfo(model_id="groq/openai/gpt-oss-20b", display_name="GPT-OSS 20B · Groq (Free tier)", provider="groq", tier="free", context_k=128, cost_per_1m_input=0, cost_per_1m_output=0, description="Groq free tier — very fast, strong tool-calling. Best free option for demos. Get a key at console.groq.com.", requires_key=True),
     LlmModelInfo(model_id="groq/openai/gpt-oss-120b", display_name="GPT-OSS 120B · Groq (Free tier)", provider="groq", tier="free", context_k=128, cost_per_1m_input=0, cost_per_1m_output=0, description="Larger Groq free model — higher quality, still fast and free.", requires_key=True),
     LlmModelInfo(model_id="groq/qwen/qwen3.8-27b", display_name="Qwen 3.8 27B · Groq (Free tier)", provider="groq", tier="free", context_k=128, cost_per_1m_input=0, cost_per_1m_output=0, description="Qwen on Groq free tier — good reasoning and tool-calling.", requires_key=True),
+    # Self-hosted via Ollama on the operator's machine (PENTRA_LOCAL_MODELS=1).
+    # $0 and no provider content filter, but slow and much weaker than hosted models.
+    LlmModelInfo(model_id="ollama_chat/pentra-qwen3:8b", display_name="Qwen3 8B · Local (Ollama)", provider="ollama", tier="local", context_k=64, cost_per_1m_input=0, cost_per_1m_output=0, description="Runs on this machine through Ollama. Free and private, but slow and far less capable — for demos only.", requires_key=False),
     LlmModelInfo(model_id="gemini/gemini-flash-latest", display_name="Gemini Flash (Free tier)", provider="google", tier="free", context_k=1000, cost_per_1m_input=0, cost_per_1m_output=0, description="Google AI Studio free tier — large context. Model IDs rotate; this alias tracks the current Flash. Get a key at aistudio.google.com.", requires_key=True),
 ]
 
@@ -142,6 +152,7 @@ _DEFAULT_MODEL = {
     LlmProvider.openai: "openai/gpt-4o-mini",
     LlmProvider.google: "gemini/gemini-2.5-flash",
     LlmProvider.groq: "groq/openai/gpt-oss-20b",
+    LlmProvider.ollama: "ollama_chat/pentra-qwen3:8b",
 }
 
 # litellm model-id prefix -> provider whose key the model needs.
@@ -151,6 +162,8 @@ _PREFIX_PROVIDER = {
     "openai/": LlmProvider.openai,
     "gemini/": LlmProvider.google,
     "groq/": LlmProvider.groq,
+    "ollama_chat/": LlmProvider.ollama,
+    "ollama/": LlmProvider.ollama,
 }
 
 
@@ -201,6 +214,16 @@ def resolve_run_model(db: Session, org: Org, requested: str | None) -> None:
     # The model the worker will actually run.
     model = requested or cfg.model_id
     provider = LlmProvider(cfg.provider) if cfg is not None else LlmProvider.platform
+    if provider == LlmProvider.ollama or _model_provider(model) == LlmProvider.ollama:
+        if not local_models_enabled():
+            raise HTTPException(422, "Local models are disabled on this deployment.")
+        if provider != LlmProvider.ollama or _model_provider(model) != LlmProvider.ollama:
+            raise HTTPException(
+                422,
+                f"Model '{model}' is not served by your active provider '{provider.value}'. "
+                "Pick one of its models, or switch provider in Settings.",
+            )
+        return
     has_own_key = provider != LlmProvider.platform and cfg.key_secret_id is not None
     if not has_own_key:
         if not model.startswith(PLATFORM_FREE_PREFIXES):
@@ -245,6 +268,8 @@ def get_config(db: Session = Depends(get_db), org: Org = Depends(current_org)) -
 @router.put("/config", response_model=LlmConfigOut)
 def update_config(body: UpdateLlmConfigIn, db: Session = Depends(get_db), org: Org = Depends(require_role(Role.member))) -> LlmConfigOut:
     cfg = _get_or_create_config(org, db)
+    if body.provider == LlmProvider.ollama and not local_models_enabled():
+        raise HTTPException(422, "Local models are disabled on this deployment.")
     if body.provider != LlmProvider.platform:
         needed = _model_provider(body.model_id)
         if needed is not None and needed != body.provider:
@@ -411,7 +436,9 @@ def provider_balance(
 
 @router.get("/models", response_model=list[LlmModelInfo])
 def list_models(_org: Org = Depends(current_org)) -> list[LlmModelInfo]:
-    return _CATALOGUE
+    if local_models_enabled():
+        return _CATALOGUE
+    return [m for m in _CATALOGUE if m.provider != LlmProvider.ollama.value]
 
 
 # ── Provider ping helpers ─────────────────────────────────────────────────────

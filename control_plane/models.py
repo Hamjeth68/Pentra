@@ -333,6 +333,8 @@ class LlmProvider(str, enum.Enum):
     google     = "google"       # Direct Google AI (Gemini) key — generous free tier
     groq       = "groq"         # Direct Groq key — fast, free tier
     platform   = "platform"     # Pentra platform free-tier (no key stored)
+    ollama     = "ollama"       # Self-hosted model on the operator's machine (no key);
+                                # only allowed when PENTRA_LOCAL_MODELS=1
 
 
 class LlmConfig(Base):
