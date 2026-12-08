@@ -1,0 +1,13 @@
+{
+  "name": "example",
+  "authorized_hosts": ["localhost", "127.0.0.1"],
+  "cases": [
+    {
+      "id": "local-sqli-1",
+      "target": "http://localhost:8001",
+      "expected_cwes": ["CWE-89"],
+      "instruction": "Placeholder case: point this at a deliberately vulnerable app you run locally.",
+      "tags": ["sqli", "placeholder"]
+    }
+  ]
+}

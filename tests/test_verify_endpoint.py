@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -20,10 +21,12 @@ from control_plane.models import (
     Run,
     RunStatus,
     Severity,
+    Target,
 )
 from control_plane.main import app
 from control_plane.db import get_db
 from control_plane.routes.runs import current_org
+from conftest import as_principal
 
 
 # ── In-memory SQLite DB for tests ────────────────────────────────────────────
@@ -59,14 +62,23 @@ def client(db_session):
     db_session.refresh(org)
 
     app.dependency_overrides[get_db] = lambda: db_session
-    app.dependency_overrides[current_org] = lambda: org
+    app.dependency_overrides[current_org] = as_principal(org)
     # Skip the startup create_all against the real DATABASE_URL (Postgres).
     with patch("control_plane.main.init_db"), TestClient(app) as c:
         yield c, db_session, org
     app.dependency_overrides.clear()
 
 
-def _make_completed_run(db, org, with_fixed_finding=True):
+def _make_completed_run(db, org, with_fixed_finding=True, target_verified=True):
+    # A completed run implies its target was registered and verified; verify
+    # runs re-check that authorization before launching.
+    db.add(Target(
+        org_id=org.id,
+        kind="domain",
+        value="https://example.com",
+        scope_json={"allowlist": ["https://example.com"]},
+        verified_at=datetime.now(timezone.utc) if target_verified else None,
+    ))
     run = Run(
         org_id=org.id,
         status=RunStatus.completed,
@@ -95,6 +107,17 @@ def _make_completed_run(db, org, with_fixed_finding=True):
 # ── Endpoint tests ────────────────────────────────────────────────────────────
 
 class TestVerifyEndpoint:
+    def test_403_when_target_no_longer_verified(self, client, monkeypatch):
+        """A verify run is a new scan: an unverified target must be refused."""
+        monkeypatch.delenv("PENTRA_DEV_AUTH", raising=False)
+        monkeypatch.delenv("PENTRA_ALLOW_UNVERIFIED_TARGETS", raising=False)
+        c, db, org = client
+        original = _make_completed_run(db, org, target_verified=False)
+        with patch("control_plane.routes.runs.enqueue_scan") as mock_enqueue:
+            resp = c.post(f"/v1/runs/{original.id}/verify", json={})
+        assert resp.status_code == 403
+        mock_enqueue.assert_not_called()
+
     def test_happy_path_creates_verify_run(self, client):
         """POST /verify on a completed run with fixed findings creates a new run."""
         c, db, org = client
@@ -111,9 +134,26 @@ class TestVerifyEndpoint:
         assert data["status"] == "queued"
         mock_enqueue.assert_called_once()
 
+    def test_verify_accepts_empty_body(self, client):
+        """Regression: the UI POSTs with no body; that must not 422."""
+        c, db, org = client
+        original = _make_completed_run(db, org, with_fixed_finding=True)
+
+        with patch("control_plane.routes.runs.enqueue_scan") as mock_enqueue:
+            resp = c.post(f"/v1/runs/{original.id}/verify")
+
+        assert resp.status_code == 201, resp.text
+        data = resp.json()
+        assert data["verify_of_run_id"] == original.id
+        assert data["params"]["max_budget_usd"] == 2.0
+        mock_enqueue.assert_called_once()
+
     def test_verify_run_inherits_engagement_type(self, client):
         """Verification run should inherit the original run's engagement_type."""
         c, db, org = client
+        db.add(Target(org_id=org.id, kind="network", value="10.0.0.1",
+                      scope_json={"allowlist": ["10.0.0.1"]},
+                      verified_at=datetime.now(timezone.utc)))
         run = Run(
             org_id=org.id,
             status=RunStatus.completed,

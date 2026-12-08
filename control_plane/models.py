@@ -30,6 +30,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -149,6 +150,23 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     org: Mapped[Org] = relationship(back_populates="users")
+
+
+class Membership(Base):
+    """A dashboard identity's role in one org.
+
+    ``subject`` is the identity provider's stable user id (Clerk ``sub``,
+    e.g. ``user_2abc``). One subject may belong to many orgs with a different
+    role in each; this table, not the token, is the source of truth for
+    authorization.
+    """
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("org_id", "subject", name="uq_membership_org_subject"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id", ondelete="CASCADE"), index=True)
+    subject: Mapped[str] = mapped_column(String(255), index=True)
+    role: Mapped[Role] = mapped_column(Enum(Role), default=Role.member)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ApiKey(Base):
@@ -312,8 +330,11 @@ class LlmProvider(str, enum.Enum):
     openrouter = "openrouter"   # BYOK via OpenRouter aggregator
     anthropic  = "anthropic"    # Direct Anthropic key
     openai     = "openai"       # Direct OpenAI key
-    google     = "google"       # Direct Google AI key
+    google     = "google"       # Direct Google AI (Gemini) key — generous free tier
+    groq       = "groq"         # Direct Groq key — fast, free tier
     platform   = "platform"     # Pentra platform free-tier (no key stored)
+    ollama     = "ollama"       # Self-hosted model on the operator's machine (no key);
+                                # only allowed when PENTRA_LOCAL_MODELS=1
 
 
 class LlmConfig(Base):

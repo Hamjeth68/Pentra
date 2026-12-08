@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -20,7 +21,7 @@ _ENGAGEMENT_TYPES = {
 
 class RunCreate(BaseModel):
     targets: list[str] = Field(..., min_length=1)
-    instruction: str = ""
+    instruction: str = Field(default="", max_length=4000)
     scan_mode: str = "deep"
     engagement_type: str = "standard"
     model: str | None = None                 # BYOK model id
@@ -102,6 +103,21 @@ class FindingPatch(BaseModel):
             raise ValueError(
                 "status must be: open, triaged, accepted, fixed, verified, or regressed"
             )
+        return value
+
+    @field_validator("fix_action")
+    @classmethod
+    def validate_fix_references(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        """References are rendered as links in the dashboard: http(s) URLs only."""
+        if value is None or value.get("references") is None:
+            return value
+        refs = value["references"]
+        if not isinstance(refs, list):
+            raise ValueError("fix_action.references must be a list of http(s) URLs")
+        for ref in refs:
+            parts = urlsplit(ref) if isinstance(ref, str) else None
+            if parts is None or parts.scheme not in ("http", "https") or not parts.netloc:
+                raise ValueError("fix_action.references must contain only http(s) URLs")
         return value
 
 

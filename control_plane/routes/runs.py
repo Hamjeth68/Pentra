@@ -12,53 +12,83 @@ authN/authZ (JWT/session + org membership + RBAC) before exposing this.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from ..audit import audit
+from ..auth import authenticate, require_role
 from ..db import get_db
 from ..models import (
     EngagementType,
     Finding,
     FindingStatus,
     Org,
+    Role,
     Run,
     RunStatus,
-    Target,
 )
-from ..queue import check_quota_or_raise, enqueue_scan
+from ..queue import check_quota_or_raise, check_run_budget_or_raise, enqueue_scan
+from ..scope import ScopeError, resolve_authorized_scope
 from ..schemas import FindingOut, FindingPatch, RunCreate, RunOut, VerifyRunCreate
 
 router = APIRouter(prefix="/v1", tags=["runs"])
+logger = logging.getLogger(__name__)
+
+# Tenancy/identity dependency. Kept under the name `current_org` because every
+# route (and the test suite) resolves it by this symbol; it now delegates to
+# real API-key authentication (control_plane/auth.py). Write endpoints depend on
+# require_role(...) instead, which shares the same resolution.
+current_org = authenticate
 
 
-def current_org(db: Session = Depends(get_db)) -> Org:
-    """DEV STUB: returns (or creates) a single dev org.
+_TERMINAL_STATUSES = (
+    RunStatus.completed,
+    RunStatus.failed,
+    RunStatus.cancelled,
+    RunStatus.timed_out,
+)
 
-    Replace with: resolve API key / session -> user -> org, and check the user's
-    role allows launching runs.
+
+def _assert_targets_authorized(db: Session, org: Org, targets: list[str]) -> None:
+    """Refuse to scan a target this org has not registered AND verified.
+
+    The worker repeats this check at execution time (control_plane.scope), so
+    a target deleted or unverified while the run is queued is still refused.
     """
-    org = db.query(Org).first()
-    if org is None:
-        org = Org(name="dev-org")
-        db.add(org)
-        db.commit()
-        db.refresh(org)
-    return org
+    try:
+        resolve_authorized_scope(db, org.id, targets)
+    except ScopeError as exc:
+        raise HTTPException(
+            403,
+            f"{exc} Scanning a target you do not own or have written "
+            "authorization to test is illegal.",
+        ) from exc
 
 
 # ── Run CRUD ──────────────────────────────────────────────────────────────────
 
 @router.post("/runs", response_model=RunOut, status_code=201)
-def create_run(body: RunCreate, db: Session = Depends(get_db), org: Org = Depends(current_org)) -> Run:
-    # 1. Quota gate BEFORE anything else.
-    check_quota_or_raise(org.id)
+def create_run(
+    body: RunCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    org: Org = Depends(require_role(Role.member)),
+) -> Run:
+    # 1. Quota gate BEFORE anything else, then the per-run spend and model
+    #    limits (the worker trusts these params).
+    check_quota_or_raise(db, org)
+    check_run_budget_or_raise(org, body.max_budget_usd)
+    from .llm import resolve_run_model  # local import: llm imports this module
 
-    # 2. Target authorization gate. In production, refuse targets whose ownership
-    #    is not verified for this org (see Target.verified_at + scope_json).
-    #    The verified scope becomes the sandbox egress allowlist.
-    #    Stubbed here to allow local dev.
+    resolve_run_model(db, org, body.model)
+
+    # 2. Target authorization gate — refuse unverified/unowned targets. The
+    #    verified scope becomes the sandbox egress allowlist (worker/backend).
+    _assert_targets_authorized(db, org, body.targets)
 
     run = Run(
         org_id=org.id,
@@ -81,9 +111,12 @@ def create_run(body: RunCreate, db: Session = Depends(get_db), org: Org = Depend
         enqueue_scan(run.id)
     except Exception as exc:
         run.status = RunStatus.failed
-        run.error = f"Could not enqueue scan: {exc}"
+        # Don't store the exception text: it can carry the queue URL.
+        logger.error("enqueue failed for run %s: %s", run.id, type(exc).__name__)
+        run.error = "Could not enqueue scan: the scan queue is unavailable."
         db.commit()
         raise HTTPException(503, "scan queue is unavailable") from exc
+    audit("run.create", org, request, run_id=run.id, targets=body.targets, model=body.model)
     return run
 
 
@@ -101,16 +134,30 @@ def get_run(run_id: str, db: Session = Depends(get_db), org: Org = Depends(curre
 
 
 @router.post("/runs/{run_id}/cancel", response_model=RunOut)
-def cancel_run(run_id: str, db: Session = Depends(get_db), org: Org = Depends(current_org)) -> Run:
+def cancel_run(
+    run_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    org: Org = Depends(require_role(Role.member)),
+) -> Run:
     run = db.query(Run).filter(Run.id == run_id, Run.org_id == org.id).first()
     if run is None:
         raise HTTPException(404, "run not found")
-    if run.status in (RunStatus.completed, RunStatus.failed, RunStatus.cancelled):
-        raise HTTPException(409, f"run already {run.status.value}")
-    run.status = RunStatus.cancelled
+    # Conditional UPDATE so a run the worker finishes concurrently is never
+    # rewritten from 'completed' to 'cancelled'. The worker polls this status
+    # while the engine runs, aborts the engine task when it sees 'cancelled',
+    # and never overwrites it (worker.tasks._transition).
+    result = db.execute(
+        update(Run)
+        .where(Run.id == run_id, Run.org_id == org.id, Run.status.notin_(_TERMINAL_STATUSES))
+        .values(status=RunStatus.cancelled, ended_at=datetime.now(timezone.utc))
+        .execution_options(synchronize_session=False)
+    )
     db.commit()
     db.refresh(run)
-    # TODO: signal the worker/sandbox to tear down (queue message or Temporal cancel).
+    if result.rowcount != 1:
+        raise HTTPException(409, f"run already {run.status.value}")
+    audit("run.cancel", org, request, run_id=run_id)
     return run
 
 
@@ -130,7 +177,7 @@ def patch_finding(
     finding_id: str,
     body: FindingPatch,
     db: Session = Depends(get_db),
-    org: Org = Depends(current_org),
+    org: Org = Depends(require_role(Role.member)),
 ) -> Finding:
     """Triage a finding or record that a fix has been applied (the Fix step).
 
@@ -160,11 +207,15 @@ def patch_finding(
 @router.post("/runs/{run_id}/verify", response_model=RunOut, status_code=201)
 def create_verify_run(
     run_id: str,
-    body: VerifyRunCreate,
+    request: Request,
+    body: VerifyRunCreate | None = None,
     db: Session = Depends(get_db),
-    org: Org = Depends(current_org),
+    org: Org = Depends(require_role(Role.member)),
 ) -> Run:
     """Launch a verification re-run — the Verify step of Find → Fix → Verify.
+
+    The request body is optional: an empty POST re-tests every finding marked
+    'fixed' with the default budget, the same as sending ``{}``.
 
     A verification run is a targeted re-test: it attempts to reproduce specific
     findings that the team has marked as fixed (status='fixed'). If the exploit
@@ -175,8 +226,12 @@ def create_verify_run(
     run. Its scan_mode is always 'quick' — it is scoped to re-testing known
     findings, not discovering new ones.
     """
-    # 1. Quota gate.
-    check_quota_or_raise(org.id)
+    if body is None:
+        body = VerifyRunCreate()
+
+    # 1. Quota gate and per-run limits.
+    check_quota_or_raise(db, org)
+    check_run_budget_or_raise(org, body.max_budget_usd)
 
     # 2. Resolve the original run.
     original = db.query(Run).filter(Run.id == run_id, Run.org_id == org.id).first()
@@ -184,6 +239,13 @@ def create_verify_run(
         raise HTTPException(404, "run not found")
     if original.status not in (RunStatus.completed,):
         raise HTTPException(409, "verification requires a completed run")
+
+    # A verification run is a new scan: the targets must still be verified.
+    _assert_targets_authorized(db, org, (original.params or {}).get("targets", []))
+    # The org's LLM configuration may have changed since the original run.
+    from .llm import resolve_run_model  # local import: llm imports this module
+
+    resolve_run_model(db, org, (original.params or {}).get("model"))
 
     # 3. Resolve which findings to re-test.
     if body.finding_ids:
@@ -231,8 +293,10 @@ def create_verify_run(
         enqueue_scan(verify_run.id)
     except Exception as exc:
         verify_run.status = RunStatus.failed
-        verify_run.error = f"Could not enqueue verification scan: {exc}"
+        logger.error("enqueue failed for run %s: %s", verify_run.id, type(exc).__name__)
+        verify_run.error = "Could not enqueue verification scan: the scan queue is unavailable."
         db.commit()
         raise HTTPException(503, "scan queue is unavailable") from exc
 
+    audit("run.verify", org, request, run_id=verify_run.id, original_run_id=original.id)
     return verify_run

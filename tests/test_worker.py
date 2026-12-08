@@ -36,3 +36,23 @@ def test_inject_byok_creds_uses_saved_model_and_key(monkeypatch):
     assert _inject_byok_creds(db, "org-1") == "anthropic/example"
     assert __import__("os").environ["LLM_API_KEY"] == "sk-ant-test-key"
     assert __import__("os").environ["STRIX_LLM"] == "anthropic/example"
+
+
+def test_inject_byok_creds_without_stored_key_uses_provider_key(monkeypatch):
+    """A saved model with no stored key must not reuse another provider's key."""
+    config = SimpleNamespace(model_id="openrouter/qwen/example", key_secret_id=None)
+
+    class Query:
+        def filter(self, *_args):
+            return self
+
+        def first(self):
+            return config
+
+    db = SimpleNamespace(query=lambda _model: Query(), get=lambda _model, _id: None)
+    monkeypatch.setenv("LLM_API_KEY", "sk-proj-openai-key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-openrouter-key")
+    monkeypatch.delenv("STRIX_LLM", raising=False)
+
+    assert _inject_byok_creds(db, "org-1") == "openrouter/qwen/example"
+    assert __import__("os").environ["LLM_API_KEY"] == "sk-or-openrouter-key"
