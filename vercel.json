@@ -2,6 +2,24 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --filter @pentra/web build",
-  "outputDirectory": "apps/web/.next"
+  "buildCommand": "pnpm --filter ./apps/web build && pnpm --filter ./apps/pentra build",
+  "outputDirectory": "apps/web/.next",
+  "projects": [
+    {
+      "name": "pentra-web",
+      "framework": "nextjs",
+      "root": "apps/web",
+      "buildCommand": "pnpm build",
+      "installCommand": "pnpm install",
+      "outputDirectory": "apps/web/.next"
+    },
+    {
+      "name": "pentra-pentra",
+      "framework": "nextjs",
+      "root": "apps/pentra",
+      "buildCommand": "pnpm build",
+      "installCommand": "pnpm install",
+      "outputDirectory": "apps/pentra/.next"
+    }
+  ]
 }
