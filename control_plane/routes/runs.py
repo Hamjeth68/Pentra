@@ -23,7 +23,6 @@ from ..audit import audit
 from ..auth import authenticate, require_role
 from ..db import get_db
 from ..models import (
-    EngagementType,
     Finding,
     FindingStatus,
     Org,
@@ -35,7 +34,7 @@ from ..queue import check_quota_or_raise, check_run_budget_or_raise, enqueue_sca
 from ..scope import ScopeError, resolve_authorized_scope
 from ..schemas import FindingOut, FindingPatch, RunCreate, RunOut, VerifyRunCreate
 
-router = APIRouter(prefix="/v1", tags=["runs"])
+router = APIRouter(prefix="", tags=["runs"])
 logger = logging.getLogger(__name__)
 
 # Tenancy/identity dependency. Kept under the name `current_org` because every

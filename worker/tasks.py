@@ -20,7 +20,7 @@ from sqlalchemy import select, update
 
 from control_plane.crypto import decrypt as crypto_decrypt
 from control_plane.db import SessionLocal
-from control_plane.models import Finding, FindingStatus, LlmConfig, Run, RunStatus, Secret, Severity, UsageEvent
+from control_plane.models import Finding, LlmConfig, Run, RunStatus, Secret, Severity, UsageEvent
 from control_plane.scope import ScopeError, resolve_authorized_scope
 from engine.contract import ScanRequest, ScopeViolation, run_scan
 from engine.scan_ops import build_instruction_context, scope_instruction, verify_instruction_context

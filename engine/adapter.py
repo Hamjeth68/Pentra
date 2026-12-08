@@ -23,7 +23,7 @@ from typing import Any
 
 # Shared request/scope types live in the engine contract; re-exported here so
 # existing imports from engine.adapter keep working.
-from engine.contract import (  # noqa: F401
+from engine.contract import (  # noqa: F401  # pylint: disable=unused-import
     DEFAULT_IMAGE,
     EventSink,
     ScanRequest,

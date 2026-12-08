@@ -9,10 +9,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from control_plane import crypto
-from control_plane.auth import generate_api_key, hash_key
+from control_plane.auth import generate_api_key
 from control_plane.db import get_db
 from control_plane.main import app
-from control_plane.models import ApiKey, Base, Org, Plan, Role, Run, RunStatus, Target, UsageEvent
+from control_plane.models import ApiKey, Base, Org, Plan, Run, RunStatus, Target, UsageEvent
 from control_plane.queue import check_quota_or_raise
 
 

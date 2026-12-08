@@ -43,7 +43,7 @@ def _run(cmd: list[str], cwd: Path) -> str:
     # Builds can legitimately take many minutes; teardown should not.
     timeout = _DOWN_TIMEOUT_SECONDS if "down" in cmd else None
     try:
-        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"{' '.join(cmd)} timed out after {timeout}s in {cwd.name}") from exc
     except FileNotFoundError as exc:

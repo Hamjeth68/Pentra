@@ -19,7 +19,7 @@ import time
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -417,16 +417,16 @@ def provider_balance(
     api_key = _dev_decrypt(sec.ciphertext)
     headers = {"Authorization": f"Bearer {api_key}"}
     try:
-        credits = httpx.get("https://openrouter.ai/api/v1/credits", headers=headers, timeout=15)
+        credits_resp = httpx.get("https://openrouter.ai/api/v1/credits", headers=headers, timeout=15)
         key_info = httpx.get("https://openrouter.ai/api/v1/key", headers=headers, timeout=15)
     except httpx.HTTPError as exc:
         logger.warning("OpenRouter balance lookup failed: %s", type(exc).__name__)
         raise HTTPException(502, "Could not reach OpenRouter.") from exc
-    if credits.status_code == 401 or key_info.status_code == 401:
+    if credits_resp.status_code == 401 or key_info.status_code == 401:
         raise HTTPException(401, "OpenRouter key invalid or expired.")
-    if credits.status_code != 200:
-        raise HTTPException(502, f"OpenRouter balance lookup failed ({credits.status_code}).")
-    data = credits.json().get("data", {})
+    if credits_resp.status_code != 200:
+        raise HTTPException(502, f"OpenRouter balance lookup failed ({credits_resp.status_code}).")
+    data = credits_resp.json().get("data", {})
     total = float(data.get("total_credits") or 0)
     used = float(data.get("total_usage") or 0)
     free = key_info.json().get("data", {}).get("is_free_tier") if key_info.status_code == 200 else None
@@ -473,7 +473,7 @@ def _ping_anthropic(api_key: str) -> str:
         body = r.json()
         msg = body.get("error", {}).get("message", "Bad request")
         if "credit" in msg.lower() or "balance" in msg.lower():
-            raise HTTPException(402, f"Anthropic account has no credits. Top up at console.anthropic.com → Plans & Billing.")
+            raise HTTPException(402, "Anthropic account has no credits. Top up at console.anthropic.com → Plans & Billing.")
         raise HTTPException(400, f"Anthropic API error: {msg}")
     r.raise_for_status()
     return r.json()["content"][0]["text"].strip()
@@ -526,6 +526,6 @@ def put_key_alias(body: PutKeyIn, request: Request, db: Session = Depends(get_db
     """Shorthand alias consumed by the frontend Settings page."""
     try:
         provider_enum = LlmProvider(body.provider)
-    except ValueError:
-        raise HTTPException(400, f"Unknown provider '{body.provider}'.")
+    except ValueError as exc:
+        raise HTTPException(400, f"Unknown provider '{body.provider}'.") from exc
     return save_key(SaveKeyIn(provider=provider_enum, api_key=body.key), request=request, db=db, org=org)

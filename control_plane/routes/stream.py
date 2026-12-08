@@ -15,7 +15,7 @@ from ..db import get_db
 from ..models import Org, Run
 from .runs import current_org
 
-router_stream = APIRouter(prefix="/v1", tags=["stream"])
+router_stream = APIRouter(prefix="", tags=["stream"])
 
 MAX_STREAM_SECONDS = 300
 HEARTBEAT_INTERVAL = 15

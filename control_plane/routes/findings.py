@@ -14,7 +14,7 @@ from ..models import Finding, FindingStatus, Org, Role, Run, Severity
 from ..schemas import FindingPatch
 from .runs import current_org
 
-router = APIRouter(prefix="/v1", tags=["findings"])
+router = APIRouter(prefix="", tags=["findings"])
 
 _SEV_RANK = case(
     {Severity.critical: 0, Severity.high: 1, Severity.medium: 2, Severity.low: 3, Severity.info: 4},

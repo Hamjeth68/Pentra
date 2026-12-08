@@ -18,7 +18,7 @@ from ..ownership import WELL_KNOWN_PATH as _WELL_KNOWN_PATH
 from ..ownership import OwnershipCheckError, verify_http_ownership
 from .runs import current_org
 
-router = APIRouter(prefix="/v1", tags=["targets"])
+router = APIRouter(prefix="", tags=["targets"])
 
 
 class TargetCreate(BaseModel):

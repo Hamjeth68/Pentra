@@ -79,8 +79,6 @@ def verify_session_token(token: str) -> dict[str, Any]:
             leeway=_LEEWAY_SECONDS,
             options={"require": ["exp", "iat", "iss", "sub"], "verify_aud": False},
         )
-    except ClerkAuthError:
-        raise
     except jwt.ExpiredSignatureError as exc:
         raise ClerkAuthError("Session token expired.") from exc
     except jwt.PyJWTError as exc:

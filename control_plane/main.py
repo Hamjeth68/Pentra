@@ -78,12 +78,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(runs.router)
-app.include_router(llm.router)
-app.include_router(targets_router)
-app.include_router(findings_router)
-app.include_router(api_keys_router)
-app.include_router(stream_router)
+app.include_router(runs.router, prefix="/api/backend/v1")
+app.include_router(llm.router, prefix="/api/backend/v1")
+app.include_router(targets_router, prefix="/api/backend/v1")
+app.include_router(findings_router, prefix="/api/backend/v1")
+app.include_router(api_keys_router, prefix="/api/backend/v1")
+app.include_router(stream_router, prefix="/api/backend/v1")
 
 
 @app.on_event("startup")

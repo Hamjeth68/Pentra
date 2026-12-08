@@ -1,0 +1,42 @@
+[MAIN]
+py-version = 3.12
+# Vendored agent tooling and build output, not project code.
+ignore-paths =
+    ^\.codex/.*$,
+    ^node_modules/.*$,
+    ^strix_runs/.*$
+# alembic.op / alembic.context are runtime proxies pylint cannot introspect
+# (false E1101). hatchling is only present inside a wheel build.
+ignored-modules = alembic.op, alembic.context, hatchling
+# CI gate: any error/fatal fails the build; otherwise the score must not
+# regress below the current baseline (9.60). Raise this as warnings get fixed.
+fail-on = E, F
+fail-under = 9.5
+
+[FORMAT]
+max-line-length = 120
+
+[BASIC]
+# Alembic migration modules start with a revision number (0001_...).
+module-rgx = ^(\d{4}_)?[a-z_][a-z0-9_]*$
+# Lowercase enum members mirror stored DB/API values; Alembic expects
+# module-level `revision`, `down_revision`, `branch_labels`, `depends_on`.
+class-const-naming-style = any
+const-naming-style = any
+
+[DESIGN]
+max-args = 7
+max-positional-arguments = 7
+max-attributes = 10
+
+[MESSAGES CONTROL]
+disable =
+    missing-module-docstring,
+    missing-class-docstring,
+    missing-function-docstring,
+    too-few-public-methods,
+    fixme,
+    # pytest fixtures are injected by parameter name.
+    redefined-outer-name,
+    # Deliberate lazy imports (optional engine deps, per-test monkeypatching).
+    import-outside-toplevel
