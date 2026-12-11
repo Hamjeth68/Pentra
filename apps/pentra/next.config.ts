@@ -5,12 +5,6 @@ const nextConfig: NextConfig = {
   // Better Vercel compatibility
   output: 'standalone',
   
-  // Experiments for app router stability
-  experimental: {
-    appDir: true,
-    outputFileTracing: true,
-  },
-  
   // Enable static sitemap generation
   // headers: async () => {
   //   return [
