@@ -193,10 +193,39 @@ const demoFindings: ApiFinding[] = (mockFindings ?? []).map((f: any) => ({
   ...f,
   // Demo data uses `runId`; the API shape is `run_id`.
   run_id: f.run_id ?? f.runId,
+  status: f.status ?? 'open',
+  references: f.references ?? [],
+  created_at: f.created_at ?? new Date(Date.now() - 86400000).toISOString(),
+  updated_at: f.updated_at ?? new Date(Date.now() - 86400000).toISOString(),
   attack_steps: f.attack_steps ?? [],
   blast_radius: f.blast_radius ?? {},
   fix_actions: f.fix_actions ?? [],
 }));
+
+// Sample runs. Their ids match the runId values of the sample findings.
+const demoRun = (
+  id: string, host: string, status: RunStatus, mode: ApiRun['scan_mode'],
+  hoursAgo: number, minutes: number,
+): ApiRun => {
+  const started = Date.now() - hoursAgo * 3600000;
+  return {
+    id, org_id: 'demo', status, scan_mode: mode, engagement_type: 'standard',
+    instruction: 'Sample run', verify_of_run_id: null,
+    params: { targets: [`https://${host}.example.com`] },
+    tokens_in: 0, tokens_out: 0, cost_cents: 0,
+    error: status === 'failed' ? 'Sample failure: target did not respond.' : null,
+    created_at: new Date(started).toISOString(),
+    started_at: new Date(started).toISOString(),
+    ended_at: new Date(started + minutes * 60000).toISOString(),
+  };
+};
+
+const demoRuns: ApiRun[] = [
+  demoRun('R-1241', 'api', 'completed', 'deep', 2, 64),
+  demoRun('R-1240', 'app', 'completed', 'standard', 24, 42),
+  demoRun('R-1239', 'admin', 'completed', 'deep', 72, 78),
+  demoRun('R-1238', 'staging', 'failed', 'quick', 120, 8),
+];
 
 // ── API client ────────────────────────────────────────────────────────────────
 
@@ -205,8 +234,21 @@ const BASE = '/api/backend';
 // Demo data is shown ONLY when NEXT_PUBLIC_PENTRA_DEMO=1. Otherwise API errors
 // surface as errors, so a failed call is never presented as a real result.
 const DEMO_MODE = process.env.NEXT_PUBLIC_PENTRA_DEMO === '1';
+// True once any call has returned sample data instead of real data.
+let sampleDataShown = false;
+const sampleListeners = new Set<() => void>();
+export function subscribeSampleData(listener: () => void): () => void {
+  sampleListeners.add(listener);
+  return () => { sampleListeners.delete(listener); };
+}
+export function isSampleDataShown(): boolean { return sampleDataShown; }
+
 function demoOr<T>(err: unknown, fallback: () => T): T {
   if (!DEMO_MODE) throw err instanceof Error ? err : new Error(String(err));
+  if (!sampleDataShown) {
+    sampleDataShown = true;
+    sampleListeners.forEach((l) => l());
+  }
   return fallback();
 }
 
@@ -224,12 +266,15 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () => req<{ status: string }>('/healthz'),
+  health: async (): Promise<{ status: string }> => {
+    try { return await req<{ status: string }>('/healthz'); }
+    catch (err) { return demoOr(err, () => ({ status: 'demo' })); }
+  },
 
   // Runs
   listRuns: async (): Promise<ApiRun[]> => {
     try { return await req<ApiRun[]>('/v1/runs'); }
-    catch (err) { return demoOr(err, () => [] as ApiRun[]); }
+    catch (err) { return demoOr(err, () => demoRuns); }
   },
   createRun: (body: {
     target: string; scanMode: 'quick' | 'standard' | 'deep';
